@@ -19,25 +19,27 @@ component Clef inherits Rectangle {
     Tooltip { text: @markdown("\{root.tip}"); }
 }
 
+// A path that can be typed, pasted or chosen.
+component PathRow inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <string> path;
+    in property <string> command;
+    spacing: 8px;
+    Label { width: 130px; text: root.label; }
+    LineEdit {
+        text <=> root.path;
+        accepted => { App.answer(0); }
+        key-pressed(e) => { if e.text == Key.Escape { App.answer(-1); return accept; } reject }
+    }
+    Button { text: "Change…"; clicked => { App.command(root.command); } }
+}
+
 component Options inherits VerticalLayout {
     padding: 16px;
     spacing: 10px;
-    for entry in [
-        { label: "PlayList Directory", value: App.playlist-dir, command: "choose-playlist-dir" },
-        { label: "Songs Directory", value: App.song-dir, command: "choose-song-dir" },
-        { label: "SVG Editor", value: App.svg-editor, command: "choose-svg-editor" },
-    ]: HorizontalLayout {
-        spacing: 8px;
-        Label { width: 130px; text: entry.label; }
-        Rectangle {
-            horizontal-stretch: 1;
-            background: white;
-            border-width: 1px;
-            border-color: Theme.border;
-            HorizontalLayout { padding: 5px; Label { text: entry.value; overflow: elide; horizontal-stretch: 1; } }
-        }
-        Button { text: "Change…"; clicked => { App.command(entry.command); } }
-    }
+    PathRow { label: "PlayList Directory"; path <=> App.playlist-dir; command: "choose-playlist-dir"; }
+    PathRow { label: "Songs Directory"; path <=> App.song-dir; command: "choose-song-dir"; }
+    PathRow { label: "SVG Editor"; path <=> App.svg-editor; command: "choose-svg-editor"; }
     Label { text: "Download a free SVG editor from: https://inkscape.org/"; color: #2060c0; TouchArea { mouse-cursor: pointer; clicked => { App.command("inkscape"); } } }
     HorizontalLayout {
         spacing: 8px;

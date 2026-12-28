@@ -7,6 +7,7 @@ use crate::{
     App, Can, Dialog, NodeKind, Property, State,
 };
 use slint::{ComponentHandle, ModelRc, VecModel};
+use std::path::{Path, PathBuf};
 use virtmus_core::{
     model::{self, Page},
     workspace::{Entry, Item, Kind, ListId, SongId},
@@ -41,6 +42,18 @@ pub enum Field {
     Tags,
     Notes,
     Fixed,
+}
+
+/// What someone means by a path they typed or pasted: maybe with quotes, spaces around it, or `~`.
+fn typed_path(text: &str) -> PathBuf {
+    let text = text.trim();
+    let quoted = |q: char| text.strip_prefix(q).and_then(|t| t.strip_suffix(q));
+    let path = Path::new(quoted('"').or_else(|| quoted('\'')).unwrap_or(text));
+    match (path.strip_prefix("~"), std::env::home_dir()) {
+        (Ok(rest), Some(home)) if rest.as_os_str().is_empty() => home,
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => path.components().collect(), // without a slash at the end
+    }
 }
 
 impl State {
@@ -801,6 +814,11 @@ impl State {
         g.set_scroll_percent(self.settings.scroll_percent);
         g.set_scroll_vertical(self.settings.scroll_vertical);
         g.set_upload_stats(Upload::ALL.iter().position(|u| *u == self.settings.upload).unwrap_or(0) as i32);
+        self.open_options();
+    }
+
+    /// Show the options as they were last edited.
+    fn open_options(&mut self) {
         self.show_dialog(Dialog::Options, "Options", "", &["OK", "Cancel"], "");
         self.answer = Some(Box::new(|s, answer| {
             if answer != 0 {
@@ -809,9 +827,25 @@ impl State {
             let ui = s.ui();
             let g = ui.global::<App>();
             let old = s.settings.clone();
-            s.settings.playlist_dir = g.get_playlist_dir().as_str().into();
-            s.settings.song_dir = g.get_song_dir().as_str().into();
-            s.settings.svg_editor = g.get_svg_editor().as_str().into();
+            let playlist_dir = typed_path(&g.get_playlist_dir());
+            let song_dir = typed_path(&g.get_song_dir());
+            let svg_editor = typed_path(&g.get_svg_editor());
+            // Something that was there before may just be on a disk that isn't connected now.
+            let wrong = |new: &Path, old: &Path, ok: bool| !ok && new != old && !new.as_os_str().is_empty();
+            let problem = if wrong(&playlist_dir, &old.playlist_dir, playlist_dir.is_absolute() && playlist_dir.is_dir()) {
+                Some(("The PlayList Directory doesn't exist", &playlist_dir))
+            } else if wrong(&song_dir, &old.song_dir, song_dir.is_absolute() && song_dir.is_dir()) {
+                Some(("The Songs Directory doesn't exist", &song_dir))
+            } else if wrong(&svg_editor, &old.svg_editor, svg_editor.is_absolute() && svg_editor.exists()) {
+                Some(("The SVG Editor doesn't exist", &svg_editor))
+            } else {
+                None
+            };
+            if let Some((what, path)) = problem {
+                let text = format!("{what}:\n\n{}", path.display());
+                return s.ask("Options", &text, "warning", &["OK"], |s, _| s.open_options());
+            }
+            (s.settings.playlist_dir, s.settings.song_dir, s.settings.svg_editor) = (playlist_dir, song_dir, svg_editor);
             s.settings.rotation = g.get_rotation();
             s.settings.scroll_percent = g.get_scroll_percent();
             s.settings.scroll_vertical = g.get_scroll_vertical();
@@ -837,5 +871,21 @@ impl State {
         self.settings.scroll_percent = percent;
         self.ui().global::<App>().set_scroll_amount(percent);
         self.save_settings();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_paths() {
+        let home = std::env::home_dir().unwrap();
+        assert_eq!(typed_path(" /a/b c/\n"), Path::new("/a/b c"));
+        assert_eq!(typed_path("'/a/b'"), Path::new("/a/b"));
+        assert_eq!(typed_path("\"/a/b\""), Path::new("/a/b"));
+        assert_eq!(typed_path("~/Music/Sheet"), home.join("Music/Sheet"));
+        assert_eq!(typed_path("~"), home);
+        assert_eq!(typed_path("").as_os_str(), "");
     }
 }
