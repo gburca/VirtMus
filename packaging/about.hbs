@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Licences of the libraries in VirtMus</title>
+<style>body { font-family: sans-serif; max-width: 50em; margin: 2em auto } pre { white-space: pre-wrap; background: #f4f4f4; padding: 1em }</style></head>
+<body>
+<h1>Licences of the libraries in VirtMus</h1>
+<p>VirtMus itself is under the GNU General Public License, version 2 or later. The program as a whole is
+under version 3, because of Slint. The source code is at https://github.com/gburca/VirtMus</p>
+<ul>{{#each overview}}<li><a href="#{{id}}">{{name}}</a> ({{count}})</li>{{/each}}</ul>
+{{#each licenses}}
+<h2 id="{{id}}">{{name}}</h2>
+<ul>{{#each used_by}}<li>{{crate.name}} {{crate.version}}{{#if crate.repository}} – {{crate.repository}}{{/if}}</li>{{/each}}</ul>
+<pre>{{text}}</pre>
+{{/each}}
+</body>
+</html>

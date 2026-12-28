@@ -5,6 +5,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+authors = ["Gabriel Burca"]
+homepage = "http://virtmus.com/"
+repository = "https://github.com/gburca/VirtMus"
 
 [features]
 default = ["pdfium"]
@@ -33,3 +36,45 @@ fontique = { version = "0.12", default-features = false, features = ["fontconfig
 
 [build-dependencies]
 slint-build = "~1.19.1"
+
+# The icon and version of the .exe
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[package.metadata.deb]
+maintainer = "Gabriel Burca"
+section = "sound"
+extended-description = """
+VirtMus shows sheet music and turns pages without taking your hands off the
+instrument. It keeps PDFs and pictures organised in songs and playlists."""
+# The program loads these itself, so they can't be found automatically.
+depends = "$auto, libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libegl1, libgl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libwayland-client0, libwayland-egl1"
+recommends = "xdg-desktop-portal"
+assets = [
+    ["target/release/virtmus", "usr/bin/", "755"],
+    ["../packaging/linux/virtmus.desktop", "usr/share/applications/", "644"],
+    ["../packaging/linux/virtmus.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["../README.md", "usr/share/doc/virtmus/", "644"],
+    ["../target/THIRD-PARTY-LICENSES.html", "usr/share/doc/virtmus/", "644"],
+]
+
+[package.metadata.generate-rpm]
+summary = "Virtual music stand"
+assets = [
+    { source = "target/release/virtmus", dest = "/usr/bin/virtmus", mode = "755" },
+    { source = "packaging/linux/virtmus.desktop", dest = "/usr/share/applications/virtmus.desktop", mode = "644" },
+    { source = "packaging/linux/virtmus.png", dest = "/usr/share/icons/hicolor/256x256/apps/virtmus.png", mode = "644" },
+    { source = "README.md", dest = "/usr/share/doc/virtmus/README.md", mode = "644", doc = true },
+    { source = "LICENSE.txt", dest = "/usr/share/licenses/virtmus/LICENSE.txt", mode = "644" },
+    { source = "target/THIRD-PARTY-LICENSES.html", dest = "/usr/share/licenses/virtmus/THIRD-PARTY-LICENSES.html", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+"libfontconfig.so.1()(64bit)" = "*"
+"libxkbcommon.so.0()(64bit)" = "*"
+"libxkbcommon-x11.so.0()(64bit)" = "*"
+"libEGL.so.1()(64bit)" = "*"
+"libX11.so.6()(64bit)" = "*"
+"libX11-xcb.so.1()(64bit)" = "*"
+"libXcursor.so.1()(64bit)" = "*"
+"libXi.so.6()(64bit)" = "*"

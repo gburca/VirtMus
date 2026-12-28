@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>virtmus</string>
+    <key>CFBundleIdentifier</key><string>com.ebixio.virtmus</string>
+    <key>CFBundleIconFile</key><string>VirtMus</string>
+    <key>CFBundleName</key><string>VirtMus</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>@SHORT@</string>
+    <key>CFBundleVersion</key><string>@SHORT@</string>
+    <key>CFBundleGetInfoString</key><string>VirtMus @VERSION@</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+    <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <!-- Never use the Intel half on a Mac with an Apple chip, where macOS warns about it. -->
+    <key>LSRequiresNativeExecution</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+</dict></plist>

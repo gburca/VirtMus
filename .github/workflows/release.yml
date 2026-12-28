@@ -1,0 +1,180 @@
+# Builds and tests VirtMus on every system, and makes the packages.
+#
+# Pushing a tag such as rel-5.0.0 also puts them in a draft release, for a person to check and publish.
+# Started by hand (Actions > Packages > Run workflow) it only makes the packages.
+name: Packages
+
+on:
+  push:
+    tags: ["rel-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: Version, which has to match the tag
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "rel-$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version"
+            exit 1
+          fi
+      - name: Collect the licences of the libraries
+        run: |
+          rustup update stable --no-self-update
+          cargo install --locked cargo-about --version 0.9.3 --features cli
+          cargo about generate --locked --fail --manifest-path app/Cargo.toml -c packaging/about.toml \
+            -o THIRD-PARTY-LICENSES.html packaging/about.hbs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: licenses
+          path: THIRD-PARTY-LICENSES.html
+          if-no-files-found: error
+
+  macos:
+    needs: prepare
+    runs-on: macos-15
+    env:
+      NAME: VirtMus-${{ needs.prepare.outputs.version }}-macos
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: licenses }
+      - run: |
+          rustup update stable --no-self-update
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: cargo test --release --locked --workspace
+      - run: packaging/macos/dmg.sh THIRD-PARTY-LICENSES.html "$NAME.dmg"
+      - name: Start the program from the disk image
+        run: |
+          hdiutil attach -quiet -mountpoint /tmp/virtmus "$NAME.dmg"
+          /tmp/virtmus/VirtMus.app/Contents/MacOS/virtmus --help
+          hdiutil detach -quiet /tmp/virtmus
+      - uses: actions/upload-artifact@v7
+        with: { name: macos, path: "*.dmg", if-no-files-found: error }
+
+  windows:
+    needs: prepare
+    runs-on: windows-2025
+    env:
+      NAME: VirtMus-${{ needs.prepare.outputs.version }}-windows-x64
+      # So that it runs without the Visual C++ Redistributable.
+      RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: licenses }
+      - run: rustup update stable --no-self-update
+      - run: cargo test --release --locked --workspace
+      - run: cargo build --release --locked -p virtmus
+      - name: Installer and zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory VirtMus | Out-Null
+          Copy-Item target/release/virtmus.exe, README.md, LICENSE.txt, THIRD-PARTY-LICENSES.html VirtMus
+          Compress-Archive VirtMus "$env:NAME.zip"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=${{ needs.prepare.outputs.version }}" `
+            "/DFiles=$PWD\VirtMus" "/O$PWD" "/F$env:NAME-setup" packaging\windows\virtmus.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Install and start it
+        shell: pwsh
+        run: |
+          $setup = Start-Process -Wait -PassThru "./$env:NAME-setup.exe" "/VERYSILENT /CURRENTUSER /DIR=$PWD\installed"
+          $help = Start-Process -Wait -PassThru "$PWD\installed\virtmus.exe" "--help"
+          if ($setup.ExitCode -or $help.ExitCode) { throw "setup $($setup.ExitCode), program $($help.ExitCode)" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            VirtMus-*.exe
+            VirtMus-*.zip
+          if-no-files-found: error
+
+  linux:
+    needs: prepare
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    # An old system, because the program needs at least the C library it was built with.
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      NAME: VirtMus-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: licenses, path: target }
+      - run: |
+          rustup update stable --no-self-update
+          cargo install --locked cargo-deb --version 3.8.0
+          cargo install --locked cargo-generate-rpm --version 0.21.1
+      - run: cargo test --release --locked --workspace
+      - run: cargo build --release --locked -p virtmus
+      - name: Packages
+        run: |
+          strip target/release/virtmus
+          cargo deb --no-build --no-strip -p virtmus -o "$NAME.deb"
+          # RPM writes 5.0.0-alpha.1 as 5.0.0~alpha.1.
+          cargo generate-rpm -p app -o "$NAME.rpm" -s "version = \"$(echo "$VERSION" | tr - '~')\""
+          mkdir VirtMus
+          cp target/release/virtmus README.md LICENSE.txt target/THIRD-PARTY-LICENSES.html \
+            packaging/linux/virtmus.desktop packaging/linux/virtmus.png VirtMus
+          tar czf "$NAME.tar.gz" VirtMus
+      - name: Install the .deb and open the window
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy "./$NAME.deb" xvfb libgl1-mesa-dri desktop-file-utils rpm
+          desktop-file-validate /usr/share/applications/virtmus.desktop
+          rpm -qpl "$NAME.rpm"
+          status=0
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 15 xvfb-run -a -s "-screen 0 1280x800x24" virtmus || status=$?
+          # 124: it was still running after 15 seconds.
+          [ $status = 124 ] || { echo "::error::VirtMus stopped with $status"; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: |
+            VirtMus-*.deb
+            VirtMus-*.rpm
+            VirtMus-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [prepare, macos, windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: packages, merge-multiple: true }
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          cd packages
+          rm THIRD-PARTY-LICENSES.html
+          sha256sum * > SHA256SUMS.txt
+          case $VERSION in *-*) kind=--prerelease ;; *) kind= ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft $kind --verify-tag --title "VirtMus $VERSION" \
+            --notes-file ../packaging/release-notes.md *

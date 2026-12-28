@@ -8,20 +8,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 (cd "$here" && cargo build --release -p virtmus)
 
 app="$here/target/release/VirtMus.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp -f "$here/target/release/virtmus" "$app/Contents/MacOS/virtmus"
-sips -s format icns -z 128 128 "$here/app/ui/icons/virtmus-48.png" --out "$app/Contents/Resources/VirtMus.icns" >/dev/null
-cat > "$app/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-    <key>CFBundleExecutable</key><string>virtmus</string>
-    <key>CFBundleIdentifier</key><string>com.ebixio.virtmus</string>
-    <key>CFBundleIconFile</key><string>VirtMus</string>
-    <key>CFBundleName</key><string>VirtMus</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>NSHighResolutionCapable</key><true/>
-</dict></plist>
-PLIST
+"$here/packaging/macos/bundle.sh" "$here/target/release/virtmus" "$app"
 
 # Apps start in /, so make the paths of existing files absolute.
 n=$#

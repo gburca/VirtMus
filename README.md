@@ -4,24 +4,23 @@ VirtMus (virtual music) is a free application that shows sheet music and turns p
 taking your hands (or feet) off the instrument. It also keeps a whole sheet music collection
 organised in songs and playlists. See <http://virtmus.com/>.
 
-## Build and run
+## Install
 
-Install Rust from <https://rustup.rs>.
+Get the package for your system from <https://github.com/gburca/VirtMus/releases>:
 
-**macOS** (also needs `xcode-select --install`):
+| System | File |
+|---|---|
+| macOS 11 or later | `macos.dmg` |
+| Windows 10 or later | `windows-x64-setup.exe`, or the `.zip` to run it without installing |
+| Debian, Ubuntu, Mint | `.deb` |
+| Fedora, openSUSE | `.rpm` |
+| other Linux systems | `.tar.gz` |
 
-    ./run-macos.sh
+The packages aren't signed, so macOS and Windows ask before they start VirtMus the first time. The
+release page says what to click.
 
-The script builds `target/release/VirtMus.app` and opens it. A bare program started from a terminal,
-tmux or ssh may fill the screen but never receive a key.
-
-**Linux and Windows:**
-
-    cargo run --release -p virtmus
-
-The first time, choose the folders with your playlists and songs in *File > Open Music Folder*.
-If you have used VirtMus 4 or older, see [Coming from the Java version](#coming-from-the-java-version).
-`--help` lists the command line options.
+Then choose the folders with your playlists and songs in *File > Open Music Folder*. If you have used
+VirtMus 4 or older, see [Coming from the Java version](#coming-from-the-java-version).
 
 ## Performing
 
@@ -90,6 +89,23 @@ was used, and a random number for the installation. There are no names, files or
 
 Runs with `--library` or `--bench` are not counted.
 
+## Building from source
+
+Install Rust from <https://rustup.rs>.
+
+**macOS** (also needs `xcode-select --install`):
+
+    ./run-macos.sh
+
+The script builds `target/release/VirtMus.app` and opens it. A bare program started from a terminal,
+tmux or ssh may fill the screen but never receive a key.
+
+**Linux and Windows:**
+
+    cargo run --release -p virtmus
+
+`--help` lists the command line options.
+
 ## Code
 
 - `core`: file formats, finding moved files, rendering, editing and saving. No user interface.
@@ -99,6 +115,19 @@ Runs with `--library` or `--bench` are not counted.
 saving, without writing anything:
 
     cargo run --release -p virtmus-core --example check_library -- ~/Music/Sheet
+
+## Making a release
+
+1. Set `version` in `Cargo.toml`, run `cargo build`, and commit both `Cargo.toml` and `Cargo.lock`.
+2. Edit `packaging/release-notes.md`.
+3. Tag the commit with `rel-` and the version, and push both to GitHub:
+
+        git tag rel-5.0.0
+        git push github master rel-5.0.0
+
+GitHub then builds and tests everything (`.github/workflows/release.yml`) and makes a draft release.
+Check it on the releases page and publish it there. A version with a `-`, such as `5.0.0-beta.1`, is
+marked as a pre-release.
 
 ## Not tried yet
 

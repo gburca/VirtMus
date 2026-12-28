@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=VirtMus
+GenericName=Music Stand
+Comment=Shows sheet music and turns the pages
+Exec=virtmus %F
+Icon=virtmus
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=sheet;music;score;pdf;
+StartupWMClass=virtmus
