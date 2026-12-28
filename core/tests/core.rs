@@ -6,9 +6,10 @@ use virtmus_core::{
     engine::Hayro,
     library::Library,
     marks::{Change, Kind, Marks},
-    model::{Page, Playlist, Rotation, Song},
+    model::{FileRef, Page, Playlist, Rotation, Song},
     queue::{Job, JobId, Purpose, RenderQueue},
     render::{Layer, PageSource, Renderer},
+    repair::Repair,
     workspace::{self, Item, Workspace},
 };
 
@@ -76,11 +77,11 @@ fn maps_foreign_paths_onto_the_library() {
     let want = Some(lib.roots[0].join("PDFs/x.pdf"));
     let song = lib.roots[0].join("PDFs/x.song.xml");
     for raw in ["C:\\Data\\Music\\Sheet\\PDFs\\x.pdf", "/Users/me/Sheet/PDFs/x.pdf", "x.pdf"] {
-        assert_eq!(lib.resolve(raw, &song), want, "{raw}");
+        assert_eq!(lib.search(raw, &song), want, "{raw}");
     }
     // An unknown folder: use the file next to the song.
-    assert_eq!(lib.resolve("C:\\Other\\x.pdf", &song), want);
-    assert_eq!(lib.resolve("C:\\Music\\Sheet\\PDFs\\gone.pdf", &song), None);
+    assert_eq!(lib.search("C:\\Other\\x.pdf", &song), want);
+    assert_eq!(lib.search("C:\\Music\\Sheet\\PDFs\\gone.pdf", &song), None);
 }
 
 #[test]
@@ -138,7 +139,8 @@ fn songs_survive_saving() {
     let mut song = Song::parse("<song><Pages/></song>", Path::new("/m/a.song.xml")).unwrap();
     song.name = Some("Țuștă & <co>".into());
     song.notes = Some("one\r\ntwo".into());
-    let mut p = Page::new("/m/a & b.pdf".into(), 3);
+    let mut p = Page::new(Path::new("/m/a & b.pdf"), 3);
+    p.source.relative = Some("../\"a\" & <b>.pdf".into());
     p.rotation = Rotation::R270;
     p.annotation = Some(annot::add_shape(None, (100.0, 200.0), &Shape::Line(vec![(1.0, 2.0)]), &BRUSH).unwrap());
     song.pages.push(p);
@@ -242,8 +244,8 @@ fn edits_are_shared_and_saved() {
     let again = Workspace::load(&tmp.0, &tmp.0);
     assert_eq!(titles(&again, 2), ["Alpha", "Zeta"]);
     assert!(again.lists[2].is_missing_songs(), "the missing song is still listed");
-    assert!(again.song(0).pages[0].source.ends_with("page.png"));
-    assert!(Path::new(&again.lists[2].file.songs[2]).is_file());
+    assert!(again.song(0).pages[0].source.path.ends_with("page.png"));
+    assert!(Path::new(&again.lists[2].file.songs[2].path).is_file());
     assert!(!std::fs::read_dir(&tmp.0).unwrap().flatten().any(|f| f.path().extension().unwrap() == "tmp"));
 }
 
@@ -260,7 +262,7 @@ fn save_as_keeps_the_original() {
     assert_eq!(std::fs::read(&original).unwrap(), before);
     assert_eq!(titles(&ws, 1), ["Alpha", "beta", "Copy"]);
     assert_eq!(titles(&ws, 2), ["Copy", "Alpha"]);
-    let page = &ws.song(song).pages[0].source;
+    let page = &ws.song(song).pages[0].source.path;
     assert!(Path::new(page).is_file(), "{page}");
 }
 
@@ -357,4 +359,108 @@ fn marks_from_other_programs() {
     assert_eq!(b.look(0).rgb, [4, 5, 6]);
     let c = Marks::new(&m.changed(1, &Change::Color([4, 5, 6])).unwrap()).unwrap();
     assert_eq!((c.look(1).rgb, c.look(1).size), ([4, 5, 6], 20.0));
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// A library in `Sheet`, with a picture apart from its song.
+fn old_library(tmp: &TempDir, svg: &str) -> PathBuf {
+    let root = tmp.0.canonicalize().unwrap().join("Sheet");
+    std::fs::create_dir_all(root.join("Scans 1 & 2")).unwrap();
+    image(&root.join("Scans 1 & 2"));
+    let svg = svg.replace('<', "&lt;");
+    write(&root.join("Songs/a.song.xml"), &format!("<song><Pages><page><sourceFile>C:\\Music\\Sheet\\Scans 1 &amp; 2\\page.png</sourceFile><annotationSVG width=\"9\" height=\"9\">{svg}</annotationSVG></page></Pages></song>"));
+    write(&root.join("p.playlist.xml"), "<PlayList><SongFiles><file>/old/Sheet/Songs/a.song.xml</file><file>/old/gone.song.xml</file></SongFiles></PlayList>");
+    root
+}
+
+#[test]
+fn relative_paths_survive_moving_the_library() {
+    let tmp = TempDir::new("relative");
+    let root = old_library(&tmp, "<svg/>");
+    let mut ws = Workspace::load(&root, &root);
+    let (list, Item::Song(song)) = (ws.lists[2].id, ws.lists[2].items[0].item.clone()) else { panic!() };
+    ws.edit_song(song, |_| {});
+    ws.edit_list(list, |_| {});
+    assert_eq!(ws.save_all(), (2, vec![]));
+    let song_file = root.join("Songs/a.song.xml");
+    let saved = Song::load(&song_file).unwrap().pages[0].source.clone();
+    let picture = root.join("Scans 1 & 2/page.png");
+    assert_eq!(saved, FileRef { path: picture.to_str().unwrap().into(), relative: Some("../Scans 1 & 2/page.png".into()) });
+    let text = |p: &Path| std::fs::read_to_string(p).unwrap();
+    assert!(text(&root.join("p.playlist.xml")).contains("<file relative=\"Songs/a.song.xml\">"));
+
+    // A copy uses its own files although the full paths still lead to the original.
+    let copy = tmp.0.canonicalize().unwrap().join("Copy");
+    for f in ["Songs/a.song.xml", "p.playlist.xml", "Scans 1 & 2/page.png"] {
+        std::fs::create_dir_all(copy.join(f).parent().unwrap()).unwrap();
+        std::fs::copy(root.join(f), copy.join(f)).unwrap();
+    }
+    let mut ws = Workspace::load(&copy, &copy);
+    let (list, Item::Song(song)) = (ws.lists[2].id, ws.lists[2].items[0].item.clone()) else { panic!() };
+    assert_eq!(ws.song(song).path, copy.join("Songs/a.song.xml"));
+    assert_eq!(ws.library.resolve(&saved, &ws.song(song).path), Some(copy.join("Scans 1 & 2/page.png")));
+    // Nor does saving there touch paths that work.
+    let before = [text(&copy.join("Songs/a.song.xml")), text(&copy.join("p.playlist.xml"))];
+    ws.edit_song(song, |_| {});
+    ws.edit_list(list, |_| {});
+    ws.save_all();
+    assert_eq!([text(&copy.join("Songs/a.song.xml")), text(&copy.join("p.playlist.xml"))], before);
+
+    // Saved elsewhere, the way to the picture is another one.
+    ws.save_song_as(song, &copy.join("b.song.xml")).unwrap();
+    assert_eq!(ws.song(song).pages[0].source.relative.as_deref(), Some("Scans 1 & 2/page.png"));
+}
+
+#[test]
+fn repairs_a_library() {
+    let tmp = TempDir::new("repair");
+    // The size is wrong: pictures are measured in pixels, and this one has 40 x 20.
+    let root = old_library(&tmp, "<svg xmlns='http://www.w3.org/2000/svg' width='800' height='600'><rect width='20' height='10'/></svg>");
+    let (song, list) = (root.join("Songs/a.song.xml"), root.join("p.playlist.xml"));
+    let old = [std::fs::read(&song).unwrap(), std::fs::read(&list).unwrap()];
+    let r = Arc::new(renderer());
+    let repair = Repair::scan(&root, &root, &r, |_| {});
+    assert!(repair.unsure.is_empty() && repair.has_changes());
+    let details = repair.details().join("\n");
+    assert!(details.contains("NOT FOUND\n    p.playlist.xml: /old/gone.song.xml") && details.contains("Page 1: the drawing is 40 x 20"), "{details}");
+    assert_eq!([std::fs::read(&song).unwrap(), std::fs::read(&list).unwrap()], old, "scanning changes nothing");
+
+    let backup = tmp.0.join("backup");
+    let done = repair.apply(&backup, |_| {}).unwrap();
+    assert_eq!((done.files, done.problems.len()), (2, 0));
+    assert_eq!([std::fs::read(backup.join("Sheet/Songs/a.song.xml")).unwrap(), std::fs::read(backup.join("Sheet/p.playlist.xml")).unwrap()], old);
+    let page = Song::load(&song).unwrap().pages.remove(0);
+    assert!(Path::new(&page.source.path).is_file() && page.source.relative.is_some());
+    let drawing = page.annotation.unwrap();
+    assert_eq!(drawing.saved_size, Some((40.0, 20.0)));
+    assert!(drawing.svg.contains(" width=\"40\" height=\"20\"") && !drawing.svg.contains("800"), "{}", drawing.svg);
+    assert_eq!(Playlist::load(&list).unwrap().songs[1].path, "/old/gone.song.xml", "missing songs stay listed");
+
+    assert!(!Repair::scan(&root, &root, &r, |_| {}).has_changes(), "once is enough");
+    assert!(repair.apply(&backup, |_| {}).is_err(), "never writes over a backup");
+    let late = repair.apply(&tmp.0.join("backup2"), |_| {}).unwrap();
+    assert_eq!((late.files, late.problems.len()), (0, 2), "files changed meanwhile are left alone");
+}
+
+#[test]
+fn repair_asks_which_of_several_files() {
+    let tmp = TempDir::new("unsure");
+    let root = old_library(&tmp, "<svg/>");
+    for dir in ["x", "y"] {
+        std::fs::create_dir(root.join(dir)).unwrap();
+        image(&root.join(dir));
+    }
+    write(&root.join("Songs/a.song.xml"), "<song><Pages><page><sourceFile>/z/elsewhere/page.png</sourceFile></page></Pages></song>");
+    let r = Arc::new(renderer());
+    let mut repair = Repair::scan(&root, &root, &r, |_| {});
+    assert_eq!((repair.unsure.len(), repair.unsure[0].candidates.len()), (1, 3));
+    let y = repair.unsure[0].candidates.iter().position(|c| c.starts_with(root.join("y")));
+    repair.choose(y);
+    repair.apply(&tmp.0.join("backup"), |_| {}).unwrap();
+    let page = Song::load(&root.join("Songs/a.song.xml")).unwrap().pages.remove(0);
+    assert_eq!(page.source.relative.as_deref(), Some("../y/page.png"));
 }

@@ -1,4 +1,4 @@
-import { AboutSlint, Button, LineEdit, SpinBox, ComboBox, ProgressIndicator, ScrollView } from "std-widgets.slint";
+import { AboutSlint, Button, LineEdit, SpinBox, ComboBox, ProgressIndicator, ScrollView, ListView } from "std-widgets.slint";
 import { App, Dialog } from "state.slint";
 import { Theme } from "parts.slint";
 
@@ -101,7 +101,7 @@ export component Dialogs inherits Rectangle {
     changed serial => { take-focus(); }
 
     Rectangle {
-        width: min(root.width - 40px, App.dialog == Dialog.options ? 680px : App.dialog == Dialog.about ? 550px : 480px);
+        width: min(root.width - 40px, App.dialog == Dialog.options ? 680px : App.dialog == Dialog.report ? 900px : App.dialog == Dialog.about ? 550px : 480px);
         height: min(root.height - 20px, box.preferred-height);
         background: Theme.panel;
         border-width: 1px;
@@ -129,7 +129,7 @@ export component Dialogs inherits Rectangle {
                 Label { x: 12px; height: 100%; text: App.dialog-title; font-weight: 600; }
             }
             if App.dialog == Dialog.options: Options { }
-            if App.dialog == Dialog.message || App.dialog == Dialog.input || App.dialog == Dialog.progress: HorizontalLayout {
+            if App.dialog == Dialog.message || App.dialog == Dialog.input || App.dialog == Dialog.progress || App.dialog == Dialog.report: HorizontalLayout {
                 padding: 16px;
                 padding-bottom: 4px;
                 spacing: 12px;
@@ -142,6 +142,24 @@ export component Dialogs inherits Rectangle {
                     }
                 }
                 Label { text: App.dialog-text; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            if App.dialog == Dialog.report && App.dialog-lines.length > 0: HorizontalLayout {
+                padding: 16px;
+                padding-bottom: 0;
+                Rectangle {
+                    height: max(80px, min(420px, root.height - 260px));
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: white;
+                    ListView {
+                        x: 1px;
+                        y: 1px;
+                        width: parent.width - 2px;
+                        height: parent.height - 2px;
+                        content-width: App.dialog-lines-width * 6.5px + 20px;
+                        for line in App.dialog-lines: Label { height: 18px; x: 6px; text: line; }
+                    }
+                }
             }
             input-row := VerticalLayout {
                 visible: App.dialog == Dialog.input;

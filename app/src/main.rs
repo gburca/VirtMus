@@ -8,6 +8,7 @@ mod files;
 mod layout;
 mod live;
 mod pages;
+mod repair;
 mod settings;
 mod stats;
 mod tree;
@@ -280,7 +281,7 @@ impl State {
                 let list = self.ws.list(*list);
                 let item = list.and_then(|l| Some(&l.items[l.position(*entry)?].item));
                 match item {
-                    Some(virtmus_core::workspace::Item::Missing(raw)) => format!("File not found: {raw}"),
+                    Some(virtmus_core::workspace::Item::Missing(raw)) => format!("File not found: {}", raw.path),
                     _ => String::new(),
                 }
             }

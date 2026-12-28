@@ -171,17 +171,16 @@ impl State {
         let mut problems = vec![];
         for path in others {
             let path = path.canonicalize().unwrap_or(path);
-            let source = path.to_string_lossy().into_owned();
             if is_pdf(&path) {
                 match self.renderer.pdf_page_count(&path) {
-                    Ok(n) => songs.push((path, (0..n).map(|i| Page::new(source.clone(), i)).collect())),
+                    Ok(n) => songs.push((path.clone(), (0..n).map(|i| Page::new(&path, i)).collect())),
                     Err(e) => problems.push(e),
                 }
             } else {
                 // Pictures given together are the pages of one song.
                 match songs.iter_mut().find(|s| !is_pdf(&s.0)) {
-                    Some(s) => s.1.push(Page::new(source, 0)),
-                    None => songs.push((path, vec![Page::new(source, 0)])),
+                    Some(s) => s.1.push(Page::new(&path, 0)),
+                    None => songs.push((path.clone(), vec![Page::new(&path, 0)])),
                 }
             }
         }
@@ -230,23 +229,23 @@ impl State {
                 files.splice(0..0, inside);
                 continue;
             }
-            let source = path.canonicalize().unwrap_or(path.clone()).to_string_lossy().into_owned();
+            let source = path.canonicalize().unwrap_or(path.clone());
             if !is_pdf(&path) {
                 if image_file(&path) {
-                    pages.push(Page::new(source, 0));
+                    pages.push(Page::new(&source, 0));
                 } else {
                     problems.push(format!("{} is not a PDF or a picture", path.display()));
                 }
                 continue;
             }
             match self.renderer.pdf_page_count(&path) {
-                Ok(1) => pages.push(Page::new(source, 0)),
+                Ok(1) => pages.push(Page::new(&source, 0)),
                 Ok(n) => {
                     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
                     let text = format!("{name}\n\nPage range?");
                     return self.input("Add Pages", &text, &format!("1-{n}"), move |s, range| {
                         let Some(range) = range else { return };
-                        pages.extend(parse_range(&range, n).into_iter().map(|p| Page::new(source.clone(), p - 1)));
+                        pages.extend(parse_range(&range, n).into_iter().map(|p| Page::new(&source, p - 1)));
                         s.add_files(files, target, pages, problems);
                     });
                 }
@@ -351,9 +350,11 @@ impl State {
     pub fn only_pdf(&self, song: SongId) -> Option<PathBuf> {
         let song = self.ws.song(song);
         let first = song.pages.first()?;
-        (first.is_pdf() && song.pages.iter().all(|p| p.source == first.source))
-            .then(|| self.ws.library.resolve(&first.source, &song.path))
-            .flatten()
+        let file = |p: &Page| self.ws.library.resolve(&p.source, &song.path);
+        let pdf = file(first).filter(|_| first.is_pdf())?;
+        // The same file can be written in more than one way.
+        let same = |p: &Page| p.source == first.source || file(p).as_ref() == Some(&pdf);
+        song.pages.iter().all(same).then_some(pdf)
     }
 
     pub fn pdf_to_jpg(&mut self) {
@@ -438,7 +439,7 @@ impl State {
                         let (w, h) = (canvas.0.round() as u32, canvas.1.round() as u32);
                         render::write_jpg(renderer.render(&prepared, Layer::Page, w, h)?, &files[i])?;
                     }
-                    let mut new = Page::new(files[i].to_string_lossy().into_owned(), 0);
+                    let mut new = Page::new(&files[i], 0);
                     (new.name, new.rotation) = (page.name.clone(), page.rotation);
                     // The picture has the size of the canvas, so annotations fit as they are.
                     let size = image_size(&files[i]);

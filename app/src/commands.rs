@@ -103,6 +103,7 @@ impl State {
             "save-all" => {
                 self.save_all();
             }
+            "repair" => self.repair(),
             "refresh" => self.when_saved("Save all changes before loading new playlists?", |s| s.reload(|_| {})),
             "playlist-new" => self.new_playlist(),
             "playlist-open" => self.open_playlist(),
@@ -247,7 +248,8 @@ impl State {
             song_remove: removable,
             pdf2jpg: song.is_some_and(|s| {
                 let pages = &self.ws.song(s).pages;
-                pages.first().is_some_and(|f| f.is_pdf() && pages.iter().all(|p| p.source == f.source))
+                let name = |p: &Page| model::file_name(&p.source.path).to_string();
+                pages.first().is_some_and(|f| f.is_pdf() && pages.iter().all(|p| name(p) == name(f)))
             }),
             pages_add: song.is_some(),
             page,
@@ -509,12 +511,14 @@ impl State {
         }
     }
 
-    /// Pages may name their file relative to the song, so note where it really is.
+    /// The way to the file is another one from another song, so note where it really is.
     fn portable(&self, song: SongId, page: &Page) -> Page {
         let mut page = page.clone();
         page.dirty = true;
         if let Some(found) = self.ws.library.resolve(&page.source, &self.ws.song(song).path) {
-            page.source = found.to_string_lossy().into_owned();
+            page.source = found.as_path().into();
+        } else {
+            page.source.relative = None;
         }
         page
     }
@@ -789,8 +793,8 @@ impl State {
             Some(Node::Page { song, uid, .. }) => {
                 if let Some((i, p)) = self.ws.page(*song, *uid) {
                     let found = self.ws.library.resolve(&p.source, &self.ws.song(*song).path);
-                    let file = found.map_or(format!("Not found: {}", p.source), |f| f.display().to_string());
-                    let kind = model::extension(&p.source).to_uppercase();
+                    let file = found.map_or(format!("Not found: {}", p.source.path), |f| f.display().to_string());
+                    let kind = model::extension(&p.source.path).to_uppercase();
                     add(Field::Name, "Name", p.display_name(), "");
                     add(Field::Fixed, "Source File", file, "");
                     add(Field::Fixed, "Page Number in Song", (i + 1).to_string(), "");

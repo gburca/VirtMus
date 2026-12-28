@@ -42,13 +42,43 @@ impl Rotation {
     }
 }
 
+/// Where a song's page or a playlist's song is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileRef {
+    /// The full path, often from another machine. Older files have only this one.
+    pub path: String,
+    /// The way there from the folder of the file that names it, with `/` between folders.
+    pub relative: Option<String>,
+}
+
+impl From<&Path> for FileRef {
+    fn from(path: &Path) -> Self {
+        let path = path.to_string_lossy();
+        // What canonicalize() puts before `C:\` on Windows means nothing to other programs.
+        let plain = path.strip_prefix(r"\\?\").filter(|p| p.as_bytes().get(1) == Some(&b':'));
+        Self { path: plain.unwrap_or(&path).to_string(), relative: None }
+    }
+}
+
+impl FileRef {
+    fn read(node: Node) -> Option<Self> {
+        let relative = node.attribute("relative").filter(|r| !r.is_empty()).map(Into::into);
+        Some(Self { path: node.text()?.trim().to_string(), relative })
+    }
+
+    fn attribute(&self) -> String {
+        let quoted = |r| escape(r).replace('"', "&quot;").replace('\n', "&#10;").replace('\t', "&#9;");
+        self.relative.as_deref().map_or(String::new(), |r| format!(" relative=\"{}\"", quoted(r)))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Page {
     /// Identifies the page while the program runs. Clones get a new one.
     pub uid: u64,
     pub name: Option<String>,
-    /// Path exactly as written in the song file (often from another machine).
-    pub source: String,
+    /// Exactly as written in the song file.
+    pub source: FileRef,
     /// Zero-based page within a PDF.
     pub page_num: usize,
     pub rotation: Rotation,
@@ -58,11 +88,11 @@ pub struct Page {
 }
 
 impl Page {
-    pub fn new(source: String, page_num: usize) -> Self {
+    pub fn new(file: &Path, page_num: usize) -> Self {
         Self {
             uid: next_uid(),
             name: None,
-            source,
+            source: file.into(),
             page_num,
             rotation: Rotation::R0,
             annotation: None,
@@ -75,14 +105,14 @@ impl Page {
     }
 
     pub fn is_pdf(&self) -> bool {
-        self.source.to_lowercase().ends_with(".pdf")
+        self.source.path.to_lowercase().ends_with(".pdf")
     }
 
     pub fn display_name(&self) -> String {
         if let Some(name) = &self.name {
             return name.clone();
         }
-        let file = file_name(&self.source);
+        let file = file_name(&self.source.path);
         let stem = file.split_once('.').map_or(file, |(stem, _)| stem);
         if self.is_pdf() {
             format!("{stem} p{}", self.page_num + 1)
@@ -113,8 +143,8 @@ pub struct Playlist {
     pub name: Option<String>,
     pub tags: Option<String>,
     pub notes: Option<String>,
-    /// Song paths exactly as written in the playlist.
-    pub songs: Vec<String>,
+    /// Exactly as written in the playlist.
+    pub songs: Vec<FileRef>,
 }
 
 pub fn is_song(p: &Path) -> bool {
@@ -130,7 +160,7 @@ fn has_suffix(p: &Path, suffix: &str) -> bool {
         .is_some_and(|n| n.to_string_lossy().to_lowercase().ends_with(suffix))
 }
 
-fn file_name(path: &str) -> &str {
+pub fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
@@ -236,7 +266,7 @@ impl Song {
                 Some(Page {
                     uid: next_uid(),
                     name: child_text(p, "name"),
-                    source: src.text()?.trim().to_string(),
+                    source: FileRef::read(src)?,
                     page_num: src.attribute("pageNum").and_then(|n| n.parse().ok()).unwrap_or(0),
                     rotation: Rotation::parse(&child_text(p, "rotation").unwrap_or_default()),
                     annotation: annotation.and_then(|a| {
@@ -273,7 +303,7 @@ impl Song {
                 let _ = writeln!(x, "      <name>{}</name>", escape(name));
             }
             let num = if p.is_pdf() { format!(" pageNum=\"{}\"", p.page_num) } else { String::new() };
-            let _ = writeln!(x, "      <sourceFile{num}>{}</sourceFile>", escape(&p.source));
+            let _ = writeln!(x, "      <sourceFile{num}{}>{}</sourceFile>", p.source.attribute(), escape(&p.source.path));
             let _ = writeln!(x, "      <rotation>{}</rotation>", p.rotation.name());
             if let Some(a) = &p.annotation {
                 let size = a.saved_size.map_or(String::new(), |(w, h)| {
@@ -307,7 +337,7 @@ impl Playlist {
             songs: root
                 .descendants()
                 .filter(|n| n.has_tag_name("file"))
-                .filter_map(|n| n.text().map(|t| t.trim().to_string()))
+                .filter_map(FileRef::read)
                 .collect(),
         })
     }
@@ -320,7 +350,7 @@ impl Playlist {
         let mut x = write_header("PlayList", &self.name, &self.tags, &self.notes);
         x.push_str("  <SongFiles>\n");
         for s in &self.songs {
-            let _ = writeln!(x, "    <file>{}</file>", escape(s));
+            let _ = writeln!(x, "    <file{}>{}</file>", s.attribute(), escape(&s.path));
         }
         x.push_str("  </SongFiles>\n</PlayList>\n");
         x

@@ -60,6 +60,22 @@ An annotation is an SVG drawing stored in the song file. Its coordinates are:
 
 The `width` and `height` on `<annotationSVG>` are only a fallback, for a drawing without a size.
 
+## Moving and repairing a library
+
+Songs and playlists name their files twice: by the full path, and by the way there from the
+song or playlist itself:
+
+    <sourceFile pageNum="0" relative="../PDFs/x.pdf">/Users/me/Music/Sheet/PDFs/x.pdf</sourceFile>
+
+The relative path is tried first, so a library can be moved, copied or shared between computers. PDFs
+may be next to the songs or in folders of their own. If neither path works, VirtMus looks for the
+end of the full path in the music folders. Files get relative paths when they are saved.
+
+*Tools > Repair Library* does this for all songs and playlists at once. It also looks for missing
+files by name, and writes the size of a drawing into it where that is missing or wrong. It shows
+what it found before changing anything, and puts the old files in the `backups` folder next to
+`settings.txt`. To go back, copy what is inside the backup's folder over the music folder.
+
 ## Usage statistics
 
 The second time VirtMus starts it asks whether it may send anonymous statistics.
@@ -104,6 +120,13 @@ The last Java release is still at <https://github.com/gburca/VirtMus/releases/ta
    version isn't meant to read what version 5 has saved.
 2. Choose the folders with your playlists and songs in *File > Open Music Folder*. Other settings
    aren't taken over; they are in *Tools > Options*.
+3. Run *Tools > Repair Library*. The Java version stored only full paths, which stop working when the
+   music is moved to another folder or computer. The repair finds the files and adds relative paths.
+   It also corrects the sizes of drawings.
+4. Look through what it lists as not found. Put those files back into the music folder and run it
+   again, or remove their pages and songs.
+
+Songs and playlists can also be used without the repair. VirtMus then searches for the files each time.
 
 ### What is different
 

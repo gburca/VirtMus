@@ -190,7 +190,7 @@ impl Builder<'_> {
                 Item::Song(s) => self.song(Parent::List { tag: tag.clone(), list: id, entry: e.uid }, *s, depth + 1),
                 Item::Missing(raw) => {
                     let node = Node::Missing { tag: tag.clone(), list: id, entry: e.uid };
-                    self.add(node, depth + 1, name_from_file(raw), &c.icons.song, false, |r| r.incomplete = true);
+                    self.add(node, depth + 1, name_from_file(&raw.path), &c.icons.song, false, |r| r.incomplete = true);
                 }
             }
         }

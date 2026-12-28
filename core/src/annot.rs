@@ -210,6 +210,26 @@ fn with_size(svg: &str, (w, h): Size) -> Result<String> {
     Ok(format!("{}{add}{}", &svg[..at], &svg[at..]))
 }
 
+/// The annotation with `canvas` as its size everywhere, or `None` if it's like that already.
+pub fn with_true_size(old: &Annotation, canvas: Size) -> Result<Option<Annotation>> {
+    let near = |(w, h): Size| (w - canvas.0).abs() < 1.0 && (h - canvas.1).abs() < 1.0;
+    let doc = Document::parse(&old.svg).map_err(|e| e.to_string())?;
+    let root = doc.root_element();
+    let written = |name| root.attribute(name).and_then(length);
+    let says_so = written("width").zip(written("height")).is_some_and(near);
+    if says_so && old.saved_size.is_some_and(near) {
+        return Ok(None);
+    }
+    let mut svg = old.svg.to_string();
+    if !says_so {
+        let mut wrong: Vec<_> = ["width", "height"].iter().filter_map(|n| Some(root.attribute_node(*n)?.range())).collect();
+        wrong.sort_by_key(|r| std::cmp::Reverse(r.start));
+        wrong.into_iter().for_each(|r| svg.replace_range(r, ""));
+        svg = with_size(&svg, canvas)?;
+    }
+    Ok(Some(Annotation { svg: svg.into(), saved_size: Some(canvas) }))
+}
+
 /// An SVG for an external editor: the annotations over a picture of the page.
 pub fn with_background(old: Option<&Annotation>, canvas: Size, image: &str) -> Result<String> {
     let svg = old.map_or_else(|| empty_svg(canvas), |a| a.svg.to_string());

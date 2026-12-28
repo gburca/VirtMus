@@ -1,7 +1,7 @@
 //! Finds library files, and maps paths written on other machines onto this one.
 
-use crate::model::{is_playlist, is_song};
-use std::path::{Path, PathBuf};
+use crate::model::{is_playlist, is_song, FileRef};
+use std::path::{Component, Path, PathBuf};
 
 /// The folders chosen in the options.
 #[derive(Clone, Default)]
@@ -52,17 +52,37 @@ impl Library {
         index
     }
 
-    /// Resolve a path from a song or playlist file. `None` means the file isn't there.
+    /// Find a file named by a song or playlist. `None` means it isn't there.
     ///
-    /// Tries the path as written, then relative to the referring file. Then it swaps the old
+    /// The relative path goes first, so that a copied or moved library uses its own files.
+    pub fn resolve(&self, file: &FileRef, referrer: &Path) -> Option<PathBuf> {
+        let near = relative_target(file, referrer).filter(|p| p.is_file());
+        near.or_else(|| {
+            let path = Path::new(&file.path);
+            (path.is_absolute() && path.is_file()).then(|| path.to_path_buf())
+        })
+        .or_else(|| self.search(&file.path, referrer))
+    }
+
+    /// What to write in `referrer` instead of `file`, or `None` if that's fine as it is.
+    ///
+    /// The full path stays while the relative one works, even if it's from another machine.
+    /// Otherwise machines that share a library would keep changing it.
+    pub fn relink(&self, file: &FileRef, referrer: &Path) -> Option<FileRef> {
+        if relative_target(file, referrer).is_some_and(|p| p.is_file()) {
+            return None;
+        }
+        let new = link(&self.resolve(file, referrer)?, referrer);
+        (new != *file).then_some(new)
+    }
+
+    /// Look for a file that isn't where its path says.
+    ///
+    /// Tries the path relative to the referring file. Then it swaps the old
     /// library folder for this one: with a root of `.../Music/Sheet`, the part after `Sheet` in
     /// `C:\Data\Music\Sheet\PDFs\x.pdf` is looked up under the root. Last,
     /// it looks for the end of the path in every folder above the referring file.
-    pub fn resolve(&self, raw: &str, referrer: &Path) -> Option<PathBuf> {
-        let as_is = Path::new(raw);
-        if as_is.is_absolute() && as_is.is_file() {
-            return Some(as_is.to_path_buf());
-        }
+    pub fn search(&self, raw: &str, referrer: &Path) -> Option<PathBuf> {
         let parts: Vec<&str> = raw.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
         let dir = referrer.parent()?;
         let foreign_absolute = raw.starts_with(['/', '\\']) || raw.as_bytes().get(1) == Some(&b':');
@@ -85,6 +105,49 @@ impl Library {
             .map(|(base, i)| join(base, &parts[i..]))
             .find(|p| p.is_file())
     }
+}
+
+/// Where the relative path leads, whether there's a file or not.
+pub fn relative_target(file: &FileRef, referrer: &Path) -> Option<PathBuf> {
+    let mut path = referrer.parent()?.to_path_buf();
+    for part in file.relative.as_deref()?.split('/') {
+        match part {
+            ".." => drop(path.pop()),
+            part => path.push(part),
+        }
+    }
+    Some(path)
+}
+
+/// Name `target` in `referrer`: the full path, and the relative one if they have a folder in common.
+pub fn link(target: &Path, referrer: &Path) -> FileRef {
+    let real = |p: &Path| Some(p.parent()?.canonicalize().ok()?.join(p.file_name()?));
+    let mut file = FileRef::from(target);
+    // With links to folders there can be two ways. Take the shorter one that really leads there.
+    let mut ways: Vec<String> = [Some(target.to_path_buf()), real(target)]
+        .into_iter()
+        .flatten()
+        .filter_map(|t| relative(&t, referrer.parent()?))
+        .collect();
+    ways.sort_by_key(|w| w.split('/').count());
+    file.relative = ways.into_iter().find(|way| {
+        let there = FileRef { path: String::new(), relative: Some(way.clone()) };
+        relative_target(&there, referrer).is_some_and(|p| p.is_file() && real(&p) == real(target))
+    });
+    file
+}
+
+fn relative(target: &Path, dir: &Path) -> Option<String> {
+    let (to, from): (Vec<_>, Vec<_>) = (target.components().collect(), dir.components().collect());
+    let same = to.iter().zip(&from).take_while(|(a, b)| a == b).count();
+    let names = |c: &[Component]| c.iter().filter(|c| matches!(c, Component::Normal(_))).count();
+    // Only the root in common: that's another disk or system folder.
+    if names(&to[..same]) == 0 {
+        return None;
+    }
+    let up = from[same..].iter().map(|_| Some("..".to_string()));
+    let down = to[same..].iter().map(|c| c.as_os_str().to_str().map(Into::into));
+    Some(up.chain(down).collect::<Option<Vec<String>>>()?.join("/"))
 }
 
 fn join(base: &Path, parts: &[&str]) -> PathBuf {

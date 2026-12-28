@@ -70,7 +70,7 @@ export struct Property {
 
 export enum NodeKind { none, default-list, all-songs, playlist, song, listed-song, page, tag }
 export enum Tool { select, pen, highlighter, line, rectangle, text, eraser }
-export enum Dialog { none, message, input, options, about, progress }
+export enum Dialog { none, message, input, options, about, progress, report }
 
 export global App {
     // Runs a command from a menu, the toolbar or a dialog.
@@ -163,6 +163,9 @@ export global App {
     in-out property <Dialog> dialog: Dialog.none;
     in property <string> dialog-title;
     in property <string> dialog-text;
+    // For a report. The width is that of the longest line, in letters.
+    in property <[string]> dialog-lines;
+    in property <int> dialog-lines-width;
     in property <[string]> dialog-buttons;
     in property <string> dialog-icon;
     in-out property <string> dialog-input;

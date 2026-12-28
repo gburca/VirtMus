@@ -200,7 +200,7 @@ impl State {
         for id in self.ws.lists.iter().filter(|l| l.kind == Kind::AllSongs).flat_map(|l| l.song_ids()) {
             songs += 1;
             for page in &self.ws.song(id).pages {
-                *types.entry(file_type(page.source.as_ref())).or_default() += 1;
+                *types.entry(file_type(page.source.path.as_ref())).or_default() += 1;
             }
         }
         let mut params = vec![format!("Songs: {songs}")];
@@ -323,7 +323,7 @@ fn to_xml(records: &[Record]) -> String {
 }
 
 /// ISO 8601, in UTC.
-fn date(secs: u64) -> String {
+pub fn date(secs: u64) -> String {
     // Count from 1 March 0000, so that leap days come last.
     let days = secs / 86400 + 719_468;
     let (era, day) = (days / 146_097, days % 146_097);

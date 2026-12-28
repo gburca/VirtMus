@@ -103,7 +103,7 @@ impl Renderer {
     pub fn prepare_page(&self, page: &Page, song: &Path, library: &Library) -> PageSource {
         let measured = library
             .resolve(&page.source, song)
-            .ok_or_else(|| format!("File not found:\n{}", page.source))
+            .ok_or_else(|| format!("File not found:\n{}", page.source.path))
             .and_then(|path| Ok((self.native_size(&path, page.page_num)?, path)));
         let (native, file) = match measured {
             Ok((size, path)) => (size, Ok(path)),

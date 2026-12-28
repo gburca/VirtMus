@@ -3,8 +3,8 @@
 //! A song is loaded once and shared by the playlists that contain it, so a change shows up in all
 //! of them. Nothing is written until a song or playlist is saved.
 
-use crate::library::Library;
-use crate::model::{self, Page, Playlist, Song};
+use crate::library::{link, relative_target, Library};
+use crate::model::{self, FileRef, Page, Playlist, Song};
 use crate::Result;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -25,7 +25,7 @@ pub enum Kind {
 pub enum Item {
     Song(SongId),
     /// Kept so that saving the playlist doesn't silently drop it.
-    Missing(String),
+    Missing(FileRef),
 }
 
 /// A line in a playlist. The same song can be in it more than once.
@@ -176,7 +176,7 @@ impl Workspace {
         let songs = &self.songs;
         self.lists[1].items.sort_by_cached_key(|e| match &e.item {
             Item::Song(s) => songs[*s].song.display_name().to_lowercase(),
-            Item::Missing(m) => m.clone(),
+            Item::Missing(m) => m.path.clone(),
         });
     }
 
@@ -256,6 +256,7 @@ impl Workspace {
 
     /// Create a song file. An open song that used the same file is replaced.
     pub fn new_song(&mut self, mut song: Song) -> Result<SongId> {
+        relink(&self.library, &mut song);
         model::write_file(&song.path, song.to_xml().as_bytes())?;
         song.path = song.path.canonicalize().map_err(|e| e.to_string())?;
         for p in &mut song.pages {
@@ -298,12 +299,7 @@ impl Workspace {
     pub fn save_song(&mut self, id: SongId) -> Result<()> {
         let library = &self.library;
         let open = &mut self.songs[id];
-        for p in &mut open.song.pages {
-            // Write where the file is now, not where it once was.
-            if let Some(found) = library.resolve(&p.source, &open.song.path) {
-                p.source = found.to_string_lossy().into_owned();
-            }
-        }
+        relink(library, &mut open.song);
         model::write_file(&open.song.path, open.song.to_xml().as_bytes())?;
         open.dirty = false;
         for p in &mut open.song.pages {
@@ -320,7 +316,7 @@ impl Workspace {
         for i in 0..self.song(id).pages.len() {
             let found = self.library.resolve(&self.song(id).pages[i].source, &old);
             if let Some(found) = found {
-                self.songs[id].song.pages[i].source = found.to_string_lossy().into_owned();
+                self.songs[id].song.pages[i].source = found.as_path().into();
             }
         }
         model::write_file(path, self.song(id).to_xml().as_bytes())?;
@@ -378,11 +374,18 @@ impl Workspace {
         let Some(i) = self.lists.iter().position(|l| l.id == id && l.kind == Kind::Normal) else {
             return Ok(());
         };
+        let file = &self.lists[i].file;
+        // Links that work stay as they are.
+        let known: HashMap<PathBuf, &FileRef> =
+            file.songs.iter().filter_map(|r| Some((relative_target(r, &file.path)?, r))).collect();
         let songs = self.lists[i]
             .items
             .iter()
             .map(|e| match &e.item {
-                Item::Song(s) => self.song(*s).path.to_string_lossy().into_owned(),
+                Item::Song(s) => {
+                    let song = &self.song(*s).path;
+                    known.get(song).map_or_else(|| link(song, &file.path), |r| (*r).clone())
+                }
                 Item::Missing(raw) => raw.clone(),
             })
             .collect();
@@ -483,10 +486,14 @@ impl Workspace {
         for (id, s) in self.songs.iter_mut().enumerate() {
             let referrer = s.song.path.clone();
             for p in &mut s.song.pages {
+                let was = relative_target(&p.source, &referrer).unwrap_or_else(|| (&p.source.path).into());
                 let found = library.resolve(&p.source, &referrer);
-                if Path::new(&p.source) == pdf.0 || found.as_deref() == Some(pdf.1) {
-                    p.source = pdf.1.to_string_lossy().into_owned();
+                if was == pdf.0 || found.as_deref() == Some(pdf.1) {
+                    p.source = pdf.1.into();
                     s.dirty = true;
+                } else if let (true, Some(found)) = (id == song, found) {
+                    // The way there from the song's new folder is another one.
+                    p.source = found.as_path().into();
                 }
             }
             if id == song {
@@ -498,6 +505,18 @@ impl Workspace {
         }
         for l in &mut self.lists {
             l.dirty |= l.kind == Kind::Normal && l.contains(&Item::Song(song));
+        }
+    }
+}
+
+/// Write where the files are now, not where they once were.
+fn relink(library: &Library, song: &mut Song) {
+    // Saved in a folder that is reached through a link.
+    let real = || Some(song.path.parent()?.canonicalize().ok()?.join(song.path.file_name()?));
+    let referrer = real().unwrap_or_else(|| song.path.clone());
+    for p in &mut song.pages {
+        if let Some(new) = library.relink(&p.source, &referrer) {
+            p.source = new;
         }
     }
 }

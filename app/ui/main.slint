@@ -177,6 +177,7 @@ export component MainWindow inherits Window {
         Menu {
             title: "Tools";
             MenuItem { title: "Rename Item"; shortcut: @keys(F2); enabled: App.can.rename; activated => { App.command("rename"); } }
+            MenuItem { title: "Repair Library…"; activated => { App.command("repair"); } }
             MenuItem { title: "Options…"; role: MenuItemRole.preferences; activated => { App.command("options"); } }
         }
         Menu {
