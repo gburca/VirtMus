@@ -39,6 +39,19 @@ The red lines separate pages. What is at the blue marks moves to the edge at the
 
 ## Annotations
 
+| Tool | Key | |
+|---|---|---|
+| Select | V | click a mark, then drag it, pull its corner, or change its colour, size and opacity; Delete removes it |
+| Pen, Highlighter | P, H | draw freehand |
+| Line | L | hold Shift to keep it level, upright or diagonal |
+| Rectangle | R | |
+| Text | T | click where it should go, or on a text to change it |
+| Eraser | E | click or drag over marks to remove them whole |
+
+The keys work after a click on the page or on a tool. Every tool remembers its own colour, size and
+opacity. Ctrl+Z (Cmd+Z on a Mac) undoes and Ctrl+Shift+Z does it again. All this also works on marks
+made with an SVG editor.
+
 An annotation is an SVG drawing stored in the song file. Its coordinates are:
 
 - for pictures: the pixels of the picture;

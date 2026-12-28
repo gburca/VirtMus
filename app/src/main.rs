@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod draw;
 mod files;
 mod layout;
 mod live;
@@ -376,6 +377,7 @@ impl State {
                 ui.get_show_thumbs(),
                 ui.get_show_properties(),
             ];
+            s.keep_brush();
             s.save_settings();
             s.usage_finish();
             let _ = slint::quit_event_loop();
@@ -429,8 +431,13 @@ fn connect(ui: &MainWindow) {
     g.on_property_cancel(|| with_state(|s| s.typed = None));
     g.on_canvas_resized(|w, h| with_state(|s| s.canvas_resized(w, h)));
     g.on_set_zoom(|z| with_state(|s| s.set_zoom(z)));
-    g.on_draw(|kind, x, y| with_state(|s| s.draw(kind, x, y)));
-    g.on_pick_color(|c| with_state(|s| s.ui().global::<App>().set_brush(c)));
+    g.on_draw(|kind, x, y, shift| with_state(|s| s.draw(kind, x, y, shift)));
+    g.on_set_tool(|t| with_state(|s| s.set_tool(t)));
+    g.on_pick_color(|c| with_state(|s| s.pick_color(c)));
+    g.on_brush_resized(|| with_state(|s| s.brush_resized()));
+    g.on_brush_faded(|| with_state(|s| s.brush_faded()));
+    g.on_deselect(|| with_state(|s| s.deselect()));
+    g.on_end_text(|keep| with_state(|s| s.end_text(keep)));
     g.on_set_scroll_amount(|p| with_state(|s| s.set_scroll_amount(p)));
     ui.on_resized(|| {
         with_state(|s| {
@@ -502,10 +509,6 @@ fn run() -> Result<()> {
 
     let g = ui.global::<App>();
     g.set_version(env!("CARGO_PKG_VERSION").into());
-    // A bright colour, a different one each time.
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let hue = now.map_or(0, |t| t.subsec_micros() % 360);
-    g.set_brush(slint::Color::from_hsva(hue as f32, 0.9, 0.9, 1.0));
     g.set_scroll_amount(settings.scroll_percent);
     let [left, right, left_split, right_split] = settings.layout;
     ui.set_left_width(left);

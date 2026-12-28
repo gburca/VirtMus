@@ -54,6 +54,7 @@ export struct Can {
     save-all: bool,
     go-live: bool,
     undo: bool,
+    redo: bool,
     copy: bool,
     cut: bool,
     paste: bool,
@@ -68,7 +69,7 @@ export struct Property {
 }
 
 export enum NodeKind { none, default-list, all-songs, playlist, song, listed-song, page, tag }
-export enum Tool { rectangle, line, freehand }
+export enum Tool { select, pen, highlighter, line, rectangle, text, eraser }
 export enum Dialog { none, message, input, options, about, progress }
 
 export global App {
@@ -121,10 +122,30 @@ export global App {
     in property <float> zoom: 1;
     in property <image> page-image;
     in property <image> annotation-image;
-    in-out property <Tool> tool: Tool.rectangle;
+    in property <Tool> tool: Tool.select;
+    callback set-tool(Tool);
+    // The tool or the selected mark has a colour and size.
+    in property <bool> brush-used;
     in property <color> brush: red;
     in-out property <float> brush-size: 10;
-    in-out property <float> brush-opacity: 70;
+    in-out property <float> brush-opacity: 100;
+    in property <string> size-label: "Size";
+    in property <float> size-max: 24;
+    callback brush-resized();
+    callback brush-faded();
+    // The selected mark, in canvas units. It's lifted off the drawing while it's dragged.
+    in property <bool> mark-selected;
+    in property <bool> mark-lifted;
+    in property <image> mark-image;
+    in property <float> mark-x;
+    in property <float> mark-y;
+    in property <float> mark-width;
+    in property <float> mark-height;
+    callback deselect();
+    // Typing a text on the page.
+    in property <bool> typing;
+    in-out property <string> typed;
+    callback end-text(keep: bool);
     // The shape that is being drawn.
     in property <bool> stroke-visible;
     in property <string> stroke-path;
@@ -135,7 +156,7 @@ export global App {
     in property <bool> rect-visible;
     callback canvas-resized(length, length);
     callback set-zoom(float);
-    callback draw(kind: int, x: length, y: length);
+    callback draw(kind: int, x: length, y: length, shift: bool);
     callback pick-color(color);
 
     // Dialogs

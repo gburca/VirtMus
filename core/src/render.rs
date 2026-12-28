@@ -196,14 +196,17 @@ fn render_image(path: &Path, w: u32, h: u32) -> Result<Bitmap> {
     Ok(Bitmap { width: w, height: h, rgba: dst.into_vec() })
 }
 
-/// Draw an annotation over the unrotated page. `canvas` is the area the page covers in the SVG.
-fn draw_annotation(bitmap: &mut Bitmap, svg: &str, canvas: (f32, f32)) -> Result<()> {
+pub(crate) fn parse_svg(svg: &str) -> Result<usvg::Tree> {
     // Loads the system fonts the first time an annotation contains text.
     static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
     let opt = usvg::Options { font_family: "sans-serif".into(), ..Default::default() };
     let resolvers = usvg::Resolvers { font: &*FONTS, ..Default::default() };
-    let tree = usvg::Tree::from_str(svg, &opt, &resolvers).map_err(|e| e.to_string())?;
+    usvg::Tree::from_str(svg, &opt, &resolvers).map_err(|e| e.to_string())
+}
 
+/// Draw an annotation over the unrotated page. `canvas` is the area the page covers in the SVG.
+fn draw_annotation(bitmap: &mut Bitmap, svg: &str, canvas: (f32, f32)) -> Result<()> {
+    let tree = parse_svg(svg)?;
     let size = tiny_skia::IntSize::from_wh(bitmap.width, bitmap.height).ok_or("Empty page")?;
     let mut pixmap = tiny_skia::Pixmap::from_vec(std::mem::take(&mut bitmap.rgba), size)
         .ok_or("Bad pixel buffer")?;

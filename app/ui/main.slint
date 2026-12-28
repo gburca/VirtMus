@@ -46,6 +46,7 @@ component Toolbar inherits Rectangle {
         ToolButton { icon: @image-url("icons/annotations-edit.svg"); tip: "Edit Annotations"; command: "annotations-edit"; enabled: App.can.page; }
         ToolGap { }
         ToolButton { icon: @image-url("icons/undo.svg"); tip: "Undo"; command: "undo"; enabled: App.can.undo; }
+        ToolButton { icon: @image-url("icons/redo.svg"); tip: "Redo"; command: "redo"; enabled: App.can.redo; }
     }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
 }
@@ -137,6 +138,7 @@ export component MainWindow inherits Window {
         Menu {
             title: "Edit";
             MenuItem { title: "Undo"; enabled: App.can.undo; activated => { App.command("undo"); } }
+            MenuItem { title: "Redo"; enabled: App.can.redo; activated => { App.command("redo"); } }
             MenuSeparator { }
             MenuItem { title: "Cut"; enabled: App.can.cut; activated => { App.command("cut"); } }
             MenuItem { title: "Copy"; enabled: App.can.copy; activated => { App.command("copy"); } }
@@ -197,6 +199,12 @@ export component MainWindow inherits Window {
         width: 100%;
         height: 100%;
         capture-key-pressed(e) => { root.key(e.text) ? accept : reject }
+        // Not menu shortcuts, because those would keep the keys from text that's being typed.
+        key-pressed(e) => {
+            if e.modifiers.control && (e.text == "z" || e.text == "Z") { App.command(e.modifiers.shift ? "redo" : "undo"); return accept; }
+            if e.modifiers.control && e.text == "y" { App.command("redo"); return accept; }
+            reject
+        }
 
         VerticalLayout {
             visible: !App.live;

@@ -6,7 +6,7 @@
 
 use std::sync::{atomic::{AtomicUsize, Ordering::Relaxed}, Arc, Mutex};
 use std::time::{Duration, Instant};
-use virtmus_core::{engine::*, library::Library, model::{Page, Playlist, Song}, render::*};
+use virtmus_core::{engine::*, library::Library, marks::{Change, Marks}, model::{Page, Playlist, Song}, render::*};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -41,7 +41,7 @@ fn main() {
         index.songs = index.songs.into_iter().skip(i).step_by(n).collect();
     }
 
-    let (next, skipped, annotated) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+    let [next, skipped, annotated, marks] = [const { AtomicUsize::new(0) }; 4];
     let times = Mutex::new(Vec::new());
     std::thread::scope(|s| {
         for _ in 0..12 {
@@ -52,6 +52,12 @@ fn main() {
                     Ok(s) if same(&song, &s) => {}
                     Ok(_) => println!("SAVE ERROR {}: a saved copy would differ", path.display()),
                     Err(e) => println!("SAVE ERROR {e}"),
+                }
+                for (i, a) in song.pages.iter().enumerate().filter_map(|(i, p)| Some((i, p.annotation.as_ref()?))) {
+                    match check_marks(a) {
+                        Ok(n) => { marks.fetch_add(n, Relaxed); }
+                        Err(e) => println!("MARK ERROR {} p{}: {e}", path.display(), i + 1),
+                    }
                 }
                 for (i, page) in renderer.prepare(&song, &lib).iter().enumerate() {
                     let t = Instant::now();
@@ -70,11 +76,32 @@ fn main() {
     let mut t = times.into_inner().unwrap();
     t.sort();
     let q = |f: f64| t.get(((t.len() as f64 - 1.0) * f) as usize).map_or(0, |t| t.0);
-    println!("{}: {} pages ({} annotated) in {:?}; ms p50 {} p90 {} p99 {} max {}; {} songs skipped (time limit)",
-        renderer.engine_name(), t.len(), annotated.load(Relaxed), start.elapsed(), q(0.5), q(0.9), q(0.99), q(1.0), skipped.load(Relaxed));
+    println!("{}: {} pages ({} annotated, {} marks) in {:?}; ms p50 {} p90 {} p99 {} max {}; {} songs skipped (time limit)",
+        renderer.engine_name(), t.len(), annotated.load(Relaxed), marks.load(Relaxed), start.elapsed(), q(0.5), q(0.9), q(0.99), q(1.0), skipped.load(Relaxed));
     for (ms, page) in t.iter().rev().take(3) {
         println!("slow: {ms} ms {page}");
     }
+}
+
+/// Every mark must move by what it's told to, and take a colour. Returns how many there are.
+fn check_marks(a: &virtmus_core::annot::Annotation) -> virtmus_core::Result<usize> {
+    let marks = Marks::new(a)?;
+    for i in 0..marks.len() {
+        let moved = Marks::new(&marks.changed(i, &Change::Move(30.0, -20.0))?)?;
+        let (old, new) = (marks.area(i), moved.area(i));
+        let off = (new.0 - old.0 - 30.0).abs().max((new.1 - old.1 + 20.0).abs()).max((new.2 - old.2).abs());
+        if moved.len() != marks.len() || off > 1.0 {
+            return Err(format!("mark {i} went from {old:?} to {new:?}"));
+        }
+        let colored = Marks::new(&marks.changed(i, &Change::Color([1, 2, 3]))?)?;
+        if colored.look(i).rgb != [1, 2, 3] {
+            return Err(format!("mark {i} didn't take a colour"));
+        }
+        if marks.without(i).is_some_and(|a| Marks::new(&a).map(|m| m.len()) != Ok(marks.len() - 1)) {
+            return Err(format!("mark {i} can't be removed"));
+        }
+    }
+    Ok(marks.len())
 }
 
 fn same(a: &Song, b: &Song) -> bool {

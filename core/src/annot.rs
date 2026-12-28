@@ -14,9 +14,16 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 /// The `id` of the page image in files handed to an external editor.
-const BACKGROUND_ID: &str = "VirtMusBackground";
+pub(crate) const BACKGROUND_ID: &str = "VirtMusBackground";
+/// Elements that show something.
+pub(crate) const DRAWN: [&str; 10] = [
+    "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "image", "use",
+];
 /// Length of the short side of a new canvas on a PDF page.
 const PDF_CANVAS: f32 = 1920.0;
+
+/// How far the line that letters stand on is below their top, for a size of 1.
+const ASCENT: f32 = 0.95;
 
 pub type Size = (f32, f32);
 
@@ -34,6 +41,22 @@ pub enum Shape {
     Rect { from: (f32, f32), to: (f32, f32) },
     /// One point makes a dot, two a line, more a freehand curve.
     Line(Vec<(f32, f32)>),
+    /// Letters as high as the brush size, below and to the right of a point.
+    Text { at: (f32, f32), text: String },
+}
+
+/// The path through some points, rounded off where they change direction.
+pub fn curve(points: &[(f32, f32)]) -> String {
+    let mut d = String::new();
+    let Some(((x, y), last)) = points.first().zip(points.last()) else { return d };
+    let _ = write!(d, "M{x} {y}");
+    let round = |v: f32| (v * 100.0).round() / 100.0;
+    for p in points.windows(2).skip(1) {
+        let middle = (round((p[0].0 + p[1].0) / 2.0), round((p[0].1 + p[1].1) / 2.0));
+        let _ = write!(d, " Q{} {} {} {}", p[0].0, p[0].1, middle.0, middle.1);
+    }
+    let _ = write!(d, " L{} {}", last.0, last.1);
+    d
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,13 +130,18 @@ fn shape_svg(shape: &Shape, brush: &Brush, prefix: &str) -> String {
             )
         }
         Shape::Line(points) => {
-            let mut d = String::new();
-            for (i, (x, y)) in points.iter().enumerate() {
-                let _ = write!(d, "{}{x} {y}", if i == 0 { "M" } else { " L" });
-            }
+            let d = curve(points);
             format!(
                 "<{prefix}path d=\"{d}\" style=\"fill:none; stroke:{color}; stroke-width:{size}; \
                  stroke-linecap:round; stroke-linejoin:round; opacity:{opacity};\"/>"
+            )
+        }
+        Shape::Text { at: (x, y), text } => {
+            let text = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+            format!(
+                "<{prefix}text x=\"{x}\" y=\"{}\" style=\"font-family:sans-serif; font-size:{size}px; \
+                 fill:{color}; stroke:none; opacity:{opacity};\">{text}</{prefix}text>",
+                y + size * ASCENT
             )
         }
     }
@@ -216,9 +244,6 @@ pub fn from_editor(svg: &str, canvas: Size) -> Result<Option<Annotation>> {
         out.replace_range(r, "");
     }
     let doc = Document::parse(&out).map_err(|e| e.to_string())?;
-    const DRAWN: [&str; 10] = [
-        "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "image", "use",
-    ];
     if !doc.descendants().any(|n| DRAWN.contains(&n.tag_name().name())) {
         return Ok(None);
     }

@@ -140,11 +140,15 @@ impl State {
             "annotations-edit" => self.edit_annotations(),
             "annotations-clear" => {
                 if let Some((song, uid)) = self.current_page() {
+                    self.deselect();
                     self.annotate(song, uid, None);
                 }
             }
             "rename" => self.rename(),
             "undo" => self.undo(),
+            "redo" => self.redo(),
+            "mark-delete" => self.delete_mark(),
+            "zoom-fit" => self.zoom_to_fit(),
             "copy" => self.copy(),
             "cut" => {
                 self.copy();
@@ -255,6 +259,7 @@ impl State {
                 Some(n) => n.song().is_none_or(|s| !self.ws.song(s).pages.is_empty()),
             },
             undo: self.can_undo(),
+            redo: self.can_redo(),
             copy: song.is_some(),
             cut: page || removable,
             paste: match &self.clipboard {
@@ -748,6 +753,7 @@ impl State {
 
     /// Use what was typed in the Properties window.
     pub fn commit_property(&mut self) {
+        self.commit_text();
         if let Some((node, field, text)) = self.typed.take() {
             self.set_field(&node, field, text);
         }

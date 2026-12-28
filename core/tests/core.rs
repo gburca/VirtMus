@@ -5,6 +5,7 @@ use virtmus_core::{
     annot::{self, Annotation, Brush, Shape},
     engine::Hayro,
     library::Library,
+    marks::{Change, Kind, Marks},
     model::{Page, Playlist, Rotation, Song},
     queue::{Job, JobId, Purpose, RenderQueue},
     render::{Layer, PageSource, Renderer},
@@ -287,4 +288,73 @@ fn revert_and_delete() {
     assert!(!tmp.0.join("p.playlist.xml").exists() && tmp.0.join("a.song.xml").exists());
     ws.delete_list(ws.lists[1].id).unwrap();
     assert_eq!(ws.lists.len(), 2, "All Songs can't be deleted");
+}
+
+fn near(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> bool {
+    [(a.0, b.0), (a.1, b.1), (a.2, b.2), (a.3, b.3)].iter().all(|(a, b)| (a - b).abs() < 0.6)
+}
+
+#[test]
+fn marks_can_be_picked_and_changed() {
+    let canvas = (200.0, 200.0);
+    let rect = Shape::Rect { from: (10.0, 10.0), to: (50.0, 30.0) };
+    let a = annot::add_shape(None, canvas, &rect, &BRUSH).unwrap();
+    let a = annot::add_shape(Some(&a), canvas, &Shape::Line(vec![(0.0, 100.0), (100.0, 200.0)]), &BRUSH).unwrap();
+    let text = Shape::Text { at: (120.0, 20.0), text: "a < b".into() };
+    let a = annot::add_shape(Some(&a), canvas, &text, &Brush { size: 20.0, ..BRUSH }).unwrap();
+    let m = Marks::new(&a).unwrap();
+    assert_eq!(m.len(), 3);
+    assert_eq!((m.at((30.0, 20.0), 3.0), m.at((52.0, 20.0), 3.0), m.at((60.0, 20.0), 3.0)), (Some(0), Some(0), None));
+    // Inside the box around the line, but not on it.
+    assert_eq!((m.at((50.0, 150.0), 3.0), m.at((80.0, 120.0), 3.0)), (Some(1), None));
+    assert_eq!((m.at((130.0, 30.0), 1.0), m.text(2).as_deref()), (Some(2), Some("a < b")));
+    let look = m.look(1);
+    assert_eq!((look.kind, look.rgb, look.size, look.opacity), (Kind::Stroke, [1, 2, 3], 10.0, 0.7));
+    assert_eq!((m.look(0).kind, m.look(2).kind, m.look(2).size), (Kind::Rect, Kind::Text, 20.0));
+
+    let change = |a: &Annotation, i, c| Marks::new(a).unwrap().changed(i, &c).unwrap();
+    let b = change(&change(&a, 0, Change::Move(5.0, 7.0)), 0, Change::Move(5.0, 3.0));
+    assert!(near(Marks::new(&b).unwrap().area(0), (20.0, 20.0, 40.0, 20.0)));
+    assert_eq!(b.svg.matches("matrix").count(), 1);
+    let b = change(&b, 0, Change::Stretch(2.0, 0.5));
+    assert!(near(Marks::new(&b).unwrap().area(0), (20.0, 20.0, 80.0, 10.0)));
+    let mut b = a.clone();
+    for i in 0..3 {
+        for c in [Change::Color([9, 8, 7]), Change::Opacity(0.25), Change::Size(6.0)] {
+            b = change(&b, i, c);
+        }
+        let look = Marks::new(&b).unwrap().look(i);
+        assert_eq!((look.rgb, look.size), ([9, 8, 7], 6.0), "{i}");
+        assert!((look.opacity - 0.25).abs() < 0.01);
+    }
+    let b = change(&a, 2, Change::Text("p & q".into()));
+    assert_eq!(Marks::new(&b).unwrap().text(2).as_deref(), Some("p & q"));
+
+    let b = m.without(1).unwrap();
+    assert!(!b.svg.contains("<path") && b.svg.contains("<rect"));
+    let b = Marks::new(&b).unwrap().without(0).unwrap();
+    assert_eq!(Marks::new(&b).unwrap().without(0), None);
+}
+
+#[test]
+fn marks_from_other_programs() {
+    // Groups that move, scale, turn and colour what's in them; definitions; a prefix.
+    let svg = r##"<?xml version="1.0"?><s:svg xmlns:s="http://www.w3.org/2000/svg" width="200" height="200">
+        <s:defs><s:rect id="r" width="9" height="9"/></s:defs>
+        <s:g transform="translate(20 0) scale(2)" style="stroke:rgb(1,2,3); stroke-width:4">
+          <s:path transform="rotate(90)" style="fill:none; opacity:0.5" d="M10 -10 L30 -10"/></s:g>
+        <s:circle cx="100" cy="100" r="10" fill="#ff0000" opacity="0.5"/></s:svg>"##;
+    let a = Annotation { svg: svg.into(), saved_size: None };
+    let m = Marks::new(&a).unwrap();
+    assert_eq!(m.len(), 2);
+    // The path goes from 40,20 to 40,60 on the page, 8 wide.
+    assert!(near(m.area(0), (36.0, 20.0, 8.0, 40.0)), "{:?}", m.area(0));
+    assert_eq!((m.at((42.0, 40.0), 1.0), m.look(0).size, m.look(0).rgb), (Some(0), 8.0, [1, 2, 3]));
+    let b = m.changed(0, &Change::Move(10.0, 5.0)).unwrap();
+    let b = Marks::new(&b).unwrap();
+    assert!(near(b.area(0), (46.0, 25.0, 8.0, 40.0)), "{:?}", b.area(0));
+    let b = Marks::new(&b.changed(0, &Change::Color([4, 5, 6])).unwrap()).unwrap();
+    assert_eq!(b.look(0).rgb, [4, 5, 6]);
+    let c = Marks::new(&m.changed(1, &Change::Color([4, 5, 6])).unwrap()).unwrap();
+    assert_eq!((c.look(1).rgb, c.look(1).size), ([4, 5, 6], 20.0));
 }

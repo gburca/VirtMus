@@ -1,12 +1,11 @@
 //! The thumbnails of the selected song, and drawing annotations on the selected page.
 
-use crate::{with_state, App, State, Thumb, Tool};
+use crate::{draw::Drawing, with_state, App, State, Thumb};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
-use std::fmt::Write as _;
 use std::rc::Rc;
 use std::sync::Arc;
 use virtmus_core::{
-    annot::{self, Annotation, Brush, Shape},
+    annot::Annotation,
     queue::{Job, JobId, Purpose},
     render::{Layer, PageSource},
     workspace::SongId,
@@ -32,19 +31,19 @@ pub struct Shown {
 #[derive(Default)]
 pub struct Editor {
     pub page: Option<(SongId, u64)>,
-    source: Option<Arc<PageSource>>,
-    canvas: (f32, f32),
-    zoom: f32,
+    pub source: Option<Arc<PageSource>>,
+    pub canvas: (f32, f32),
+    pub zoom: f32,
     /// The zoom was chosen by hand: keep it when the window changes.
     zoomed: bool,
     view: (f32, f32),
     page_set: u64,
     page_ready: bool,
     annotation_set: u64,
-    /// In canvas units.
-    stroke: Vec<(f32, f32)>,
-    /// Annotations as they were before each change.
+    pub drawing: Drawing,
+    /// Annotations as they were before each change, and before each undo.
     undo: Vec<(SongId, u64, Option<Annotation>)>,
+    redo: Vec<(SongId, u64, Option<Annotation>)>,
 }
 
 impl State {
@@ -160,6 +159,9 @@ impl State {
             let pages = self.shown.pages.iter().filter(|_| self.shown.song == Some(song));
             pages.into_iter().find(|(u, _)| *u == uid).map(|(_, s)| s.clone())
         });
+        if self.editor.page != page {
+            self.stop_drawing();
+        }
         let ui = self.ui();
         let g = ui.global::<App>();
         let e = &mut self.editor;
@@ -177,16 +179,20 @@ impl State {
             return;
         }
         g.set_page_error(source.file.as_ref().err().map(Into::into).unwrap_or_default());
-        e.canvas = source.canvas();
+        let canvas = std::mem::replace(&mut e.canvas, source.canvas());
         g.set_canvas_width(e.canvas.0);
         g.set_canvas_height(e.canvas.1);
-        self.hide_stroke();
         let only_annotation = same_page && old.is_some_and(|o| o.file == source.file && o.page_num == source.page_num);
         if !only_annotation {
             g.set_page_image(Default::default());
             g.set_annotation_image(Default::default());
+            self.hide_stroke();
             self.editor.zoomed &= same_page;
             self.fit();
+        } else if canvas != self.editor.canvas {
+            // Without its annotation a PDF page is measured in other units. Keep its size.
+            self.editor.zoom *= canvas.0 / self.editor.canvas.0;
+            g.set_zoom(self.editor.zoom);
         }
         self.request_editor(!only_annotation);
     }
@@ -216,13 +222,25 @@ impl State {
         self.request_editor(true);
     }
 
-    fn request_editor(&mut self, page_too: bool) {
+    pub fn zoom_to_fit(&mut self) {
+        self.editor.zoomed = false;
+        self.fit();
+        self.request_editor(true);
+    }
+
+    pub fn request_editor(&mut self, page_too: bool) {
         self.next_set += 1;
         let ui = self.ui();
         let e = &mut self.editor;
-        let Some(source) = &e.source else { return };
+        let Some(mut source) = e.source.clone() else { return };
         if source.file.is_err() {
             return;
+        }
+        if let Some(draft) = &e.drawing.draft {
+            let mut shown = (*source).clone();
+            // What's left out for now mustn't change how the rest is measured.
+            shown.annotation = draft.clone();
+            source = Arc::new(shown);
         }
         let scale = e.zoom * ui.window().scale_factor();
         let scale = scale.min(MAX_PIXELS / e.canvas.0.max(e.canvas.1));
@@ -245,12 +263,15 @@ impl State {
         if !e.page_ready {
             jobs.push(job(Layer::Page, e.page_set));
         }
-        if source.annotation.is_some() {
+        let empty = source.annotation.is_none();
+        if !empty {
             jobs.push(job(Layer::Annotation, e.annotation_set));
-        } else {
-            ui.global::<App>().set_annotation_image(Default::default());
         }
         self.queue.set_wanted(Purpose::Editor, jobs);
+        if empty {
+            ui.global::<App>().set_annotation_image(Default::default());
+            self.annotation_shown();
+        }
     }
 
     pub fn editor_done(&mut self, id: JobId, result: Pixels) {
@@ -266,100 +287,26 @@ impl State {
             }
             (Layer::Annotation, Ok(p)) if id.set == self.editor.annotation_set => {
                 g.set_annotation_image(Image::from_rgba8_premultiplied(p));
-                if self.editor.stroke.is_empty() {
-                    // The shape just drawn is part of the picture now.
-                    self.hide_stroke();
-                }
+                self.annotation_shown();
             }
             _ => {}
         }
     }
 
-    fn hide_stroke(&self) {
+    /// The shape just drawn or moved is part of the picture now.
+    fn annotation_shown(&self) {
+        let d = &self.editor.drawing;
+        if d.stroke.is_empty() && d.drag.is_none() {
+            self.hide_stroke();
+        }
+    }
+
+    pub fn hide_stroke(&self) {
         let ui = self.ui();
         let g = ui.global::<App>();
         g.set_stroke_visible(false);
         g.set_rect_visible(false);
-    }
-
-    /// Mouse on the page: 0 pressed, 1 moved, 2 released, 3 cancelled.
-    pub fn draw(&mut self, kind: i32, x: f32, y: f32) {
-        let ui = self.ui();
-        let g = ui.global::<App>();
-        let (tool, size) = (g.get_tool(), g.get_brush_size());
-        let e = &mut self.editor;
-        let round = |v: f32| (v * 10.0).round() / 10.0;
-        let at = (
-            round((x / e.zoom).clamp(0.0, e.canvas.0)),
-            round((y / e.zoom).clamp(0.0, e.canvas.1)),
-        );
-        match kind {
-            0 => e.stroke = vec![at],
-            3 => {
-                e.stroke.clear();
-                return self.hide_stroke();
-            }
-            _ if e.stroke.is_empty() => return,
-            _ => {
-                if tool != Tool::Freehand {
-                    e.stroke.truncate(1);
-                }
-                if e.stroke.last() != Some(&at) {
-                    e.stroke.push(at);
-                }
-            }
-        }
-        // Show it at once, at screen size.
-        let on_screen = |(x, y): (f32, f32)| (x * e.zoom, y * e.zoom);
-        let (first, last) = (on_screen(e.stroke[0]), on_screen(*e.stroke.last().expect("not empty")));
-        let dot = tool == Tool::Freehand && e.stroke.len() == 1;
-        if tool == Tool::Rectangle || dot {
-            let grow = if dot { size / 2.0 } else { 0.0 };
-            g.set_rect_x(first.0.min(last.0) - grow);
-            g.set_rect_y(first.1.min(last.1) - grow);
-            g.set_rect_width((first.0 - last.0).abs() + 2.0 * grow);
-            g.set_rect_height((first.1 - last.1).abs() + 2.0 * grow);
-        } else {
-            let mut path = String::new();
-            for (i, p) in e.stroke.iter().enumerate() {
-                let (x, y) = on_screen(*p);
-                let _ = write!(path, "{} {x} {y} ", if i == 0 { "M" } else { "L" });
-            }
-            g.set_stroke_path(path.into());
-        }
-        g.set_rect_visible(tool == Tool::Rectangle || dot);
-        g.set_stroke_visible(tool != Tool::Rectangle && !dot);
-
-        if kind == 2 {
-            let points = std::mem::take(&mut e.stroke);
-            let shape = match tool {
-                Tool::Freehand => Shape::Line(points),
-                _ if points.len() < 2 => return self.hide_stroke(),
-                Tool::Line => Shape::Line(points),
-                Tool::Rectangle => Shape::Rect { from: points[0], to: points[1] },
-            };
-            let color = g.get_brush();
-            let brush = Brush {
-                rgb: [color.red(), color.green(), color.blue()],
-                opacity: g.get_brush_opacity().round() / 100.0,
-                size: round(size / e.zoom),
-            };
-            let (Some((song, uid)), Some(source)) = (e.page, &e.source) else { return };
-            match annot::add_shape(source.annotation.as_ref(), e.canvas, &shape, &brush) {
-                Ok(a) => {
-                    self.usage.shape(match &shape {
-                        Shape::Rect { .. } => "ShapeRect",
-                        Shape::Line(points) if points.len() == 1 => "ShapePoint",
-                        Shape::Line(_) => "ShapeLine",
-                    });
-                    self.annotate(song, uid, Some(a))
-                }
-                Err(e) => {
-                    self.hide_stroke();
-                    self.message(&e);
-                }
-            }
-        }
+        g.set_mark_lifted(false);
     }
 
     /// Replace a page's annotations.
@@ -370,6 +317,7 @@ impl State {
             return;
         }
         self.editor.undo.push((song, uid, old));
+        self.editor.redo.retain(|(s, u, _)| (*s, *u) != (song, uid));
         self.set_annotation(song, uid, new);
     }
 
@@ -401,11 +349,30 @@ impl State {
             return;
         };
         let (song, uid, old) = self.editor.undo.remove(i);
+        let now = self.ws.page(song, uid).and_then(|(_, p)| p.annotation.clone());
+        self.editor.redo.push((song, uid, now));
+        self.deselect();
         self.set_annotation(song, uid, old);
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.editor.redo.iter().any(|(s, u, _)| self.editor.page == Some((*s, *u)))
+    }
+
+    pub fn redo(&mut self) {
+        let Some(i) = self.editor.redo.iter().rposition(|(s, u, _)| self.editor.page == Some((*s, *u))) else {
+            return;
+        };
+        let (song, uid, new) = self.editor.redo.remove(i);
+        let now = self.ws.page(song, uid).and_then(|(_, p)| p.annotation.clone());
+        self.editor.undo.push((song, uid, now));
+        self.deselect();
+        self.set_annotation(song, uid, new);
     }
 
     pub fn forget_pages(&mut self) {
         self.editor.undo.clear();
+        self.editor.redo.clear();
         self.show_song(None);
     }
 

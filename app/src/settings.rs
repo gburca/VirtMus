@@ -4,6 +4,19 @@ use crate::usage::Upload;
 use std::path::PathBuf;
 use virtmus_core::{model, Result};
 
+/// What a drawing tool draws with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToolBrush {
+    pub rgb: [u8; 3],
+    /// In percent.
+    pub opacity: f32,
+    /// On screen.
+    pub size: f32,
+}
+
+const RED: [u8; 3] = [220, 30, 30];
+const YELLOW: [u8; 3] = [255, 225, 0];
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub playlist_dir: PathBuf,
@@ -18,6 +31,8 @@ pub struct Settings {
     pub layout: [f32; 4],
     /// PlayList, Tags, Annotations, Thumbs, Properties.
     pub open: [bool; 5],
+    /// Pen, highlighter, line, rectangle, text.
+    pub brushes: [ToolBrush; 5],
 
     pub upload: Upload,
     /// Where to send the usage statistics, if not to the usual place.
@@ -41,6 +56,13 @@ impl Default for Settings {
             scroll_vertical: false,
             layout: [256.0, 256.0, 0.5, 0.5],
             open: [true; 5],
+            brushes: [
+                ToolBrush { rgb: RED, opacity: 100.0, size: 3.0 },
+                ToolBrush { rgb: YELLOW, opacity: 45.0, size: 16.0 },
+                ToolBrush { rgb: RED, opacity: 100.0, size: 3.0 },
+                ToolBrush { rgb: YELLOW, opacity: 45.0, size: 6.0 },
+                ToolBrush { rgb: RED, opacity: 100.0, size: 22.0 },
+            ],
             upload: Upload::Unknown,
             stats_url: String::new(),
             install_id: 0,
@@ -92,6 +114,15 @@ impl Settings {
                         *to = v == "true";
                     }
                 }
+                "brushes" => {
+                    for (to, v) in s.brushes.iter_mut().zip(value.split(' ')) {
+                        let v: Vec<f32> = v.split(',').filter_map(|v| v.parse().ok()).collect();
+                        if let [r, g, b, opacity, size] = v[..] {
+                            let rgb = [r as u8, g as u8, b as u8];
+                            *to = ToolBrush { rgb, opacity: opacity.clamp(1.0, 100.0), size: size.clamp(1.0, 100.0) };
+                        }
+                    }
+                }
                 "upload_stats" => s.upload = Upload::ALL.into_iter().find(|u| u.name() == value).unwrap_or_default(),
                 "stats_url" => s.stats_url = value.into(),
                 "install_id" => s.install_id = value.parse().unwrap_or(0),
@@ -106,8 +137,12 @@ impl Settings {
 
     fn to_text(&self) -> String {
         let join = |v: Vec<String>| v.join(" ");
+        let brushes = self.brushes.iter().map(|b| {
+            let [red, green, blue] = b.rgb;
+            format!("{red},{green},{blue},{},{}", b.opacity, b.size)
+        });
         format!(
-            "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\nscroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\n\
+            "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\nscroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\nbrushes={}\n\
              upload_stats={}\nstats_url={}\ninstall_id={}\napp_version={}\nprev_version={}\nlaunches={}\n",
             self.playlist_dir.display(),
             self.song_dir.display(),
@@ -117,6 +152,7 @@ impl Settings {
             self.scroll_vertical,
             join(self.layout.iter().map(f32::to_string).collect()),
             join(self.open.iter().map(bool::to_string).collect()),
+            join(brushes.collect()),
             self.upload.name(),
             self.stats_url,
             self.install_id,
@@ -151,6 +187,7 @@ mod tests {
             upload: Upload::Maybe,
             install_id: i64::MAX,
             launches: 7,
+            brushes: [ToolBrush { rgb: [1, 2, 3], opacity: 50.0, size: 4.0 }; 5],
             ..Default::default()
         };
         assert_eq!(Settings::parse(&s.to_text()), s);

@@ -12,7 +12,8 @@ export global Theme {
     out property <length> font-size: 13px;
 }
 
-component IconButton inherits Rectangle {
+export component IconButton inherits Rectangle {
+    in property <bool> checked;
     in property <image> icon;
     in property <string> tip;
     in property <bool> enabled: true;
@@ -20,10 +21,11 @@ component IconButton inherits Rectangle {
     width: 30px;
     height: 30px;
     border-radius: 3px;
-    border-width: self.enabled && touch.has-hover ? 1px : 0px;
+    border-width: self.checked || (self.enabled && touch.has-hover) ? 1px : 0px;
     border-color: #7eb4ea;
-    background: !self.enabled ? transparent : touch.pressed ? #c4e0f8 : touch.has-hover ? Theme.hover : transparent;
+    background: !self.enabled ? transparent : touch.pressed || root.checked ? #c4e0f8 : touch.has-hover ? Theme.hover : transparent;
     accessible-role: button;
+    accessible-checked: root.checked;
     accessible-label: tip;
     accessible-enabled: enabled;
     accessible-action-default => { root.clicked(); }
