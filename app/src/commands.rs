@@ -3,6 +3,7 @@
 use crate::{
     files::Pick,
     tree::{Node, Parent},
+    usage::Upload,
     App, Can, Dialog, NodeKind, Property, State,
 };
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -44,6 +45,7 @@ pub enum Field {
 
 impl State {
     pub fn command(&mut self, command: &str) {
+        self.usage.command(command);
         self.commit_property();
         if self.live.is_some() {
             // Menu shortcuts still work while performing.
@@ -798,6 +800,7 @@ impl State {
         g.set_rotation(self.settings.rotation);
         g.set_scroll_percent(self.settings.scroll_percent);
         g.set_scroll_vertical(self.settings.scroll_vertical);
+        g.set_upload_stats(Upload::ALL.iter().position(|u| *u == self.settings.upload).unwrap_or(0) as i32);
         self.show_dialog(Dialog::Options, "Options", "", &["OK", "Cancel"], "");
         self.answer = Some(Box::new(|s, answer| {
             if answer != 0 {
@@ -813,6 +816,7 @@ impl State {
             s.settings.scroll_percent = g.get_scroll_percent();
             s.settings.scroll_vertical = g.get_scroll_vertical();
             g.set_scroll_amount(s.settings.scroll_percent);
+            s.set_upload(Upload::ALL.get(g.get_upload_stats() as usize).copied().unwrap_or_default());
             let dirs = |s: &crate::settings::Settings| (s.playlist_dir.clone(), s.song_dir.clone());
             if dirs(&old) == dirs(&s.settings) {
                 return s.save_settings();

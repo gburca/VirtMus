@@ -346,7 +346,14 @@ impl State {
             };
             let (Some((song, uid)), Some(source)) = (e.page, &e.source) else { return };
             match annot::add_shape(source.annotation.as_ref(), e.canvas, &shape, &brush) {
-                Ok(a) => self.annotate(song, uid, Some(a)),
+                Ok(a) => {
+                    self.usage.shape(match &shape {
+                        Shape::Rect { .. } => "ShapeRect",
+                        Shape::Line(points) if points.len() == 1 => "ShapePoint",
+                        Shape::Line(_) => "ShapeLine",
+                    });
+                    self.annotate(song, uid, Some(a))
+                }
                 Err(e) => {
                     self.hide_stroke();
                     self.message(&e);

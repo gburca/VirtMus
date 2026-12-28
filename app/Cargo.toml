@@ -21,6 +21,10 @@ slint = { version = "~1.19.1", default-features = false, features = [
 ] }
 keepawake = "0.6"
 open = "5"
+# Usage statistics
+flate2 = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 
 # Load fontconfig at run time, so that building on Linux doesn't need its -dev package.

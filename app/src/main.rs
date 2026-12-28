@@ -10,6 +10,7 @@ mod pages;
 mod settings;
 mod stats;
 mod tree;
+mod usage;
 
 use settings::Settings;
 use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
@@ -170,6 +171,7 @@ pub struct State {
     answer: Option<Answer>,
     dropped: Vec<PathBuf>,
     drop_timer: Timer,
+    usage: usage::Usage,
 }
 
 impl State {
@@ -375,6 +377,7 @@ impl State {
                 ui.get_show_properties(),
             ];
             s.save_settings();
+            s.usage_finish();
             let _ = slint::quit_event_loop();
         });
     }
@@ -481,6 +484,8 @@ fn run() -> Result<()> {
     }
     let ui = MainWindow::new().map_err(|e| e.to_string())?;
 
+    let usage = usage::Usage::new(!temporary && !args.bench);
+    let engine = Arc::new(usage::Counted { engine, opened: usage.opened.clone() });
     let renderer = Arc::new(Renderer::new(engine));
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 6);
     let queue = RenderQueue::new(threads, renderer.clone(), |id, result| {
@@ -543,6 +548,7 @@ fn run() -> Result<()> {
         answer: None,
         dropped: vec![],
         drop_timer: Timer::default(),
+        usage,
     };
     g.set_playlist_rows(ModelRc::from(state.trees[0].rows.clone()));
     g.set_tag_rows(ModelRc::from(state.trees[1].rows.clone()));
@@ -570,6 +576,7 @@ fn run() -> Result<()> {
             if live {
                 s.command("go-live");
             }
+            s.usage_start();
             if bench {
                 *bench_started.borrow_mut() = Some(stats::start(&s.ui()));
             }

@@ -227,6 +227,7 @@ impl State {
         let Some(live) = &self.live else { return };
         if let Some(pos) = live.strip.turn(live.pos, live.step, forward) {
             let time = if live.mode == Mode::Single { 0 } else { self.turn_time };
+            self.usage.turns += 1;
             self.live_go_to(pos, time);
         }
     }

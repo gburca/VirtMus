@@ -47,6 +47,20 @@ An annotation is an SVG drawing stored in the song file. Its coordinates are:
 
 The `width` and `height` on `<annotationSVG>` are only a fallback, for a drawing without a size.
 
+## Usage statistics
+
+The second time VirtMus starts it asks whether it may send anonymous statistics.
+Nothing is sent unless the answer is *Yes*; *Never* also deletes what was collected. The answer
+can be changed in *Tools > Options*.
+
+Each run leaves one log in the `statistics` folder next to `settings.txt`, and the next run sends it
+to `https://ebixio.com/VirtMus/AnalyticsUpload` (`stats_url` in `settings.txt` can name another
+address). `gzip -dc` shows what is in a log: versions, operating system, processor, memory, screen
+sizes, numbers of playlists, songs and pages by file type, how often each command and drawing tool
+was used, and a random number for the installation. There are no names, files or music in it.
+
+Runs with `--library` or `--bench` are not counted.
+
 ## Code
 
 - `core`: file formats, finding moved files, rendering, editing and saving. No user interface.
@@ -81,7 +95,8 @@ The last Java release is still at <https://github.com/gburca/VirtMus/releases/ta
 ### What is different
 
 - Not carried over: moving windows by dragging their tabs (they can be resized, closed and reopened),
-  the shortcut editor, usage statistics, and choosing the PDF renderer with a tag.
+  the shortcut editor, checking for new versions, and choosing the PDF renderer with a tag.
 - The Java version drew on PDFs in a size taken from the PDF or from the largest screen. The size in
   the `<svg>` element says which, and such drawings keep it. It also changed the `width` and `height`
   on `<annotationSVG>` at every save, so these can't be relied on.
+- The usage statistics have the same format as before.

@@ -1,5 +1,6 @@
 //! Options that are remembered, in a small text file of `name=value` lines.
 
+use crate::usage::Upload;
 use std::path::PathBuf;
 use virtmus_core::{model, Result};
 
@@ -17,6 +18,16 @@ pub struct Settings {
     pub layout: [f32; 4],
     /// PlayList, Tags, Annotations, Thumbs, Properties.
     pub open: [bool; 5],
+
+    pub upload: Upload,
+    /// Where to send the usage statistics, if not to the usual place.
+    pub stats_url: String,
+    /// A random number for this installation. 0 until it's chosen.
+    pub install_id: i64,
+    pub app_version: String,
+    pub prev_version: String,
+    /// How many times this version was started, plus one.
+    pub launches: i32,
 }
 
 impl Default for Settings {
@@ -30,11 +41,17 @@ impl Default for Settings {
             scroll_vertical: false,
             layout: [256.0, 256.0, 0.5, 0.5],
             open: [true; 5],
+            upload: Upload::Unknown,
+            stats_url: String::new(),
+            install_id: 0,
+            app_version: "0.00".into(),
+            prev_version: "0.00".into(),
+            launches: 1,
         }
     }
 }
 
-fn file() -> Option<PathBuf> {
+pub fn file() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("VIRTMUS_SETTINGS") {
         return Some(path.into());
     }
@@ -75,6 +92,12 @@ impl Settings {
                         *to = v == "true";
                     }
                 }
+                "upload_stats" => s.upload = Upload::ALL.into_iter().find(|u| u.name() == value).unwrap_or_default(),
+                "stats_url" => s.stats_url = value.into(),
+                "install_id" => s.install_id = value.parse().unwrap_or(0),
+                "app_version" => s.app_version = value.into(),
+                "prev_version" => s.prev_version = value.into(),
+                "launches" => s.launches = num.unwrap_or(1),
                 _ => {}
             }
         }
@@ -84,7 +107,8 @@ impl Settings {
     fn to_text(&self) -> String {
         let join = |v: Vec<String>| v.join(" ");
         format!(
-            "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\nscroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\n",
+            "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\nscroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\n\
+             upload_stats={}\nstats_url={}\ninstall_id={}\napp_version={}\nprev_version={}\nlaunches={}\n",
             self.playlist_dir.display(),
             self.song_dir.display(),
             self.svg_editor.display(),
@@ -93,6 +117,12 @@ impl Settings {
             self.scroll_vertical,
             join(self.layout.iter().map(f32::to_string).collect()),
             join(self.open.iter().map(bool::to_string).collect()),
+            self.upload.name(),
+            self.stats_url,
+            self.install_id,
+            self.app_version,
+            self.prev_version,
+            self.launches,
         )
     }
 
@@ -118,6 +148,9 @@ mod tests {
             scroll_vertical: true,
             layout: [1.5, 2.0, 0.25, 0.75],
             open: [true, false, true, false, true],
+            upload: Upload::Maybe,
+            install_id: i64::MAX,
+            launches: 7,
             ..Default::default()
         };
         assert_eq!(Settings::parse(&s.to_text()), s);

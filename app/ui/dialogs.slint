@@ -67,6 +67,17 @@ component Options inherits VerticalLayout {
         Rectangle { width: 130px; }
         Label { text: "Use \"0\" to scroll one page at a time."; }
     }
+    HorizontalLayout {
+        spacing: 8px;
+        Label { width: 130px; text: "Usage statistics"; }
+        ComboBox {
+            width: 230px;
+            model: ["Not answered yet", "Send anonymous statistics", "Maybe later", "Never send"];
+            current-index: App.upload-stats;
+            selected => { App.upload-stats = self.current-index; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
 }
 
 export component Dialogs inherits Rectangle {
