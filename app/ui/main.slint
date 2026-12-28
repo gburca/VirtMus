@@ -1,0 +1,297 @@
+import { ComboBox, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { App, Dialog, TreeRow, Thumb, PageView, Can, Property, NodeKind, Tool } from "state.slint";
+import { Theme, Dock, Splitter, ToolButton, ToolGap, Tree, Thumbs } from "parts.slint";
+import { Annotations } from "annotations.slint";
+import { Live } from "live.slint";
+import { Dialogs } from "dialogs.slint";
+
+export { App, Dialog, TreeRow, Thumb, PageView, Can, Property, NodeKind, Tool }
+
+component Toolbar inherits Rectangle {
+    background: Theme.panel;
+    height: 38px;
+    HorizontalLayout {
+        padding: 4px;
+        alignment: start;
+        spacing: 1px;
+        ToolButton { icon: @image-url("icons/go-live.png"); tip: "Go Live (F5)"; command: "go-live"; enabled: App.can.go-live; }
+        scroll := ComboBox {
+            width: 84px;
+            // The two usual ones, and whatever else was chosen in the options.
+            property <bool> usual: App.scroll-amount == 50 || App.scroll-amount == 100;
+            property <int> amount: App.scroll-amount;
+            model: self.usual ? ["50 %", "100 %"] : ["50 %", "100 %", App.scroll-amount + " %"];
+            changed amount => { self.current-index = self.amount == 50 ? 0 : self.amount == 100 ? 1 : 2; }
+            current-index: 1;
+            selected => { if self.current-index < 2 { App.set-scroll-amount(self.current-index == 0 ? 50 : 100); } }
+            Tooltip { text: @markdown("Scroll amount"); }
+        }
+        ToolButton { icon: @image-url("icons/rename.png"); tip: "Rename Item (F2)"; command: "rename"; enabled: App.can.rename; }
+        ToolButton { icon: @image-url("icons/save-all.png"); tip: "Save All"; command: "save-all"; enabled: App.can.save-all; }
+        ToolGap { }
+        ToolButton { icon: @image-url("icons/playlist-new.png"); tip: "New PlayList"; command: "playlist-new"; }
+        ToolButton { icon: @image-url("icons/playlist-open.png"); tip: "Open PlayList"; command: "playlist-open"; }
+        ToolButton { icon: @image-url("icons/playlist-save.png"); tip: "Save PlayList"; command: "playlist-save"; enabled: App.can.playlist-save; }
+        ToolGap { }
+        ToolButton { icon: @image-url("icons/song-new.png"); tip: "New Song"; command: "song-new"; }
+        ToolButton { icon: @image-url("icons/song-open.png"); tip: "Open Song"; command: "song-open"; }
+        ToolButton { icon: @image-url("icons/song-remove.png"); tip: "Remove Song"; command: "song-remove"; enabled: App.can.song-remove; }
+        ToolButton { icon: @image-url("icons/song-save.png"); tip: "Save Song"; command: "song-save"; enabled: App.can.song-save; }
+        ToolButton { icon: @image-url("icons/song-save-as.png"); tip: "Save Song As"; command: "song-save-as"; enabled: App.can.song-save-as; }
+        ToolButton { icon: @image-url("icons/pdf2jpg.svg"); tip: "Convert to JPG"; command: "pdf2jpg"; enabled: App.can.pdf2jpg; }
+        ToolGap { }
+        ToolButton { icon: @image-url("icons/pages-add.png"); tip: "Add Pages"; command: "pages-add"; enabled: App.can.pages-add; }
+        ToolButton { icon: @image-url("icons/page-clone.png"); tip: "Clone Music Page"; command: "page-clone"; enabled: App.can.page; }
+        ToolButton { icon: @image-url("icons/pages-remove.png"); tip: "Remove Pages"; command: "pages-remove"; enabled: App.can.page; }
+        ToolButton { icon: @image-url("icons/annotations-edit.svg"); tip: "Edit Annotations"; command: "annotations-edit"; enabled: App.can.page; }
+        ToolGap { }
+        ToolButton { icon: @image-url("icons/undo.svg"); tip: "Undo"; command: "undo"; enabled: App.can.undo; }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}
+
+component Properties inherits ScrollView {
+    VerticalLayout {
+        alignment: start;
+        for p[i] in App.properties: Rectangle {
+            height: 28px;
+            background: mod(i, 2) == 0 ? #f7f7f7 : white;
+            HorizontalLayout {
+                padding-left: 6px;
+                spacing: 6px;
+                Text { width: 38%; text: p.label; color: Theme.text; font-size: Theme.font-size; vertical-alignment: center; overflow: elide; }
+                if !p.editable: Text { width: 58%; text: p.value; color: Theme.dim; font-size: Theme.font-size; vertical-alignment: center; overflow: elide; }
+                if p.editable: Rectangle {
+                    width: 58%;
+                    background: edit.has-focus ? white : transparent;
+                    border-width: edit.has-focus ? 1px : 0px;
+                    border-color: #2f7dc8;
+                    clip: true;
+                    edit := TextInput {
+                        x: 3px;
+                        width: parent.width - 6px;
+                        height: 100%;
+                        text: p.value;
+                        color: Theme.text;
+                        font-size: Theme.font-size;
+                        vertical-alignment: center;
+                        single-line: true;
+                        edited => { App.property-edited(i, self.text); }
+                        accepted => { App.property-commit(); self.clear-focus(); }
+                        key-pressed(e) => {
+                            if e.text == Key.Escape { self.text = p.value; App.property-cancel(); self.clear-focus(); return accept; }
+                            reject
+                        }
+                        changed has-focus => { if !self.has-focus { App.property-commit(); } }
+                    }
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: #e4e4e4; }
+            Tooltip { text: @markdown("\{p.hint != "" ? p.hint : p.value}"); }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "VirtMus";
+    icon: @image-url("icons/virtmus-48.png");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 760px;
+    min-height: 460px;
+    background: App.live ? black : Theme.panel;
+    default-font-size: 13px;
+
+    // Which windows are open, and how the space is shared.
+    in-out property <bool> show-playlists: true;
+    in-out property <bool> show-tags: true;
+    in-out property <bool> show-annotations: true;
+    in-out property <bool> show-thumbs: true;
+    in-out property <bool> show-properties: true;
+    in-out property <length> left-width: 256px;
+    in-out property <length> right-width: 256px;
+    in-out property <float> left-split: 0.5;
+    in-out property <float> right-split: 0.5;
+
+    callback key(string) -> bool;
+    callback resized();
+    public function focus-keys() { keys.focus(); }
+    public function focus-tree() { playlists.focus(); }
+    public function reveal(tree: int, row: int) { if tree == 0 { playlists.reveal(row); } else { tags.reveal(row); } }
+    public function reveal-thumb(i: int) { thumbs.reveal(i); }
+
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+    init => { Palette.color-scheme = ColorScheme.light; }
+
+    MenuBar {
+        visible: !App.live;
+        Menu {
+            title: "File";
+            MenuItem { title: "Open Music Folder…"; activated => { App.command("options"); } }
+            MenuItem { title: "Save All"; shortcut: @keys(Control + S); enabled: App.can.save-all; activated => { App.command("save-all"); } }
+            MenuItem { title: "Refresh"; activated => { App.command("refresh"); } }
+            MenuSeparator { }
+            MenuItem { title: "Exit"; role: MenuItemRole.quit; activated => { App.command("exit"); } }
+        }
+        Menu {
+            title: "Edit";
+            MenuItem { title: "Undo"; enabled: App.can.undo; activated => { App.command("undo"); } }
+            MenuSeparator { }
+            MenuItem { title: "Cut"; enabled: App.can.cut; activated => { App.command("cut"); } }
+            MenuItem { title: "Copy"; enabled: App.can.copy; activated => { App.command("copy"); } }
+            MenuItem { title: "Paste"; enabled: App.can.paste; activated => { App.command("paste"); } }
+        }
+        Menu {
+            title: "View";
+            MenuItem { title: "Go Live"; shortcut: @keys(F5); enabled: App.can.go-live; activated => { App.command("go-live"); } }
+        }
+        Menu {
+            title: "PlayList";
+            MenuItem { title: "New PlayList…"; shortcut: @keys(Control + Shift + N); activated => { App.command("playlist-new"); } }
+            MenuItem { title: "Open PlayList…"; shortcut: @keys(Control + Alt + O); activated => { App.command("playlist-open"); } }
+            MenuItem { title: "Save PlayList"; enabled: App.can.playlist-save; activated => { App.command("playlist-save"); } }
+            MenuItem { title: "Revert"; enabled: App.can.playlist-revert; activated => { App.command("playlist-revert"); } }
+            MenuItem { title: "Delete PlayList(s)…"; enabled: App.can.playlist-delete; activated => { App.command("playlist-delete"); } }
+        }
+        Menu {
+            title: "Song";
+            MenuItem { title: "New Song…"; shortcut: @keys(Control + N); activated => { App.command("song-new"); } }
+            MenuItem { title: "Open Song…"; shortcut: @keys(Control + O); activated => { App.command("song-open"); } }
+            MenuItem { title: "Save Song"; enabled: App.can.song-save; activated => { App.command("song-save"); } }
+            MenuItem { title: "Save Song As…"; enabled: App.can.song-save-as; activated => { App.command("song-save-as"); } }
+            MenuItem { title: "Remove Song"; enabled: App.can.song-remove; activated => { App.command("song-remove"); } }
+            MenuSeparator { }
+            MenuItem { title: "Convert to JPG…"; enabled: App.can.pdf2jpg; activated => { App.command("pdf2jpg"); } }
+        }
+        Menu {
+            title: "MusicPage";
+            MenuItem { title: "Add Pages…"; enabled: App.can.pages-add; activated => { App.command("pages-add"); } }
+            MenuItem { title: "Clone Music Page"; enabled: App.can.page; activated => { App.command("page-clone"); } }
+            MenuItem { title: "Remove Pages"; enabled: App.can.page; activated => { App.command("pages-remove"); } }
+            MenuSeparator { }
+            MenuItem { title: "Edit Annotations"; enabled: App.can.page; activated => { App.command("annotations-edit"); } }
+        }
+        Menu {
+            title: "Tools";
+            MenuItem { title: "Rename Item"; shortcut: @keys(F2); enabled: App.can.rename; activated => { App.command("rename"); } }
+            MenuItem { title: "Options…"; role: MenuItemRole.preferences; activated => { App.command("options"); } }
+        }
+        Menu {
+            title: "Window";
+            MenuItem { title: "PlayList Window"; checkable: true; checked <=> root.show-playlists; }
+            MenuItem { title: "Tags Window"; checkable: true; checked <=> root.show-tags; }
+            MenuItem { title: "Annotations Window"; checkable: true; checked <=> root.show-annotations; }
+            MenuItem { title: "Thumbs Window"; checkable: true; checked <=> root.show-thumbs; }
+            MenuItem { title: "Properties"; checkable: true; checked <=> root.show-properties; }
+        }
+        Menu {
+            title: "Help";
+            MenuItem { title: "Help Contents"; activated => { App.command("help"); } }
+            MenuItem { title: "About VirtMus"; role: MenuItemRole.about; activated => { App.command("about"); } }
+        }
+    }
+
+    // Capture keys before anything else sees them, so pedals work whatever has the focus.
+    keys := FocusScope {
+        width: 100%;
+        height: 100%;
+        capture-key-pressed(e) => { root.key(e.text) ? accept : reject }
+
+        VerticalLayout {
+            visible: !App.live;
+            Toolbar { }
+            space := Rectangle {
+                vertical-stretch: 1;
+                property <length> gap: 5px;
+                property <bool> left-open: root.show-playlists || root.show-tags;
+                property <bool> right-open: root.show-thumbs || root.show-properties;
+                property <length> left-w: !left-open ? 0px : max(120px, min(root.left-width, self.width / 2 - 60px));
+                property <length> right-w: !right-open ? 0px : max(120px, min(root.right-width, self.width / 2 - 60px));
+                property <length> playlists-h: !root.show-playlists ? 0px : !root.show-tags ? self.height : self.height * root.left-split;
+                property <length> thumbs-h: !root.show-thumbs ? 0px : !root.show-properties ? self.height : self.height * root.right-split;
+                clip: true;
+
+                Dock {
+                    x: 0; y: 0; width: space.left-w; height: space.playlists-h;
+                    visible: root.show-playlists;
+                    title: "PlayList Window";
+                    icon: @image-url("icons/tab-playlists.png");
+                    close => { root.show-playlists = false; }
+                    playlists := Tree { index: 0; rows: App.playlist-rows; }
+                }
+                Dock {
+                    x: 0;
+                    y: root.show-playlists ? space.playlists-h + space.gap : 0px;
+                    width: space.left-w;
+                    height: space.height - self.y;
+                    visible: root.show-tags;
+                    title: "Tags Window";
+                    icon: @image-url("icons/tab-tags.png");
+                    close => { root.show-tags = false; }
+                    tags := Tree { index: 1; rows: App.tag-rows; }
+                }
+                if root.show-playlists && root.show-tags: Splitter {
+                    x: 0; y: space.playlists-h; width: space.left-w; height: space.gap;
+                    vertical: true;
+                    moved(d) => { root.left-split = max(0.1, min(0.9, root.left-split + d / space.height)); }
+                }
+                if space.left-open: Splitter {
+                    x: space.left-w; y: 0; width: space.gap; height: space.height;
+                    moved(d) => { root.left-width = space.left-w + d; }
+                }
+                Dock {
+                    x: space.left-open ? space.left-w + space.gap : 0px;
+                    y: 0;
+                    width: space.width - self.x - (space.right-open ? space.right-w + space.gap : 0px);
+                    height: space.height;
+                    visible: root.show-annotations;
+                    title: "Annotations";
+                    icon: @image-url("icons/tab-annotations.png");
+                    close => { root.show-annotations = false; }
+                    Annotations { }
+                }
+                if space.right-open: Splitter {
+                    x: space.width - space.right-w - space.gap; y: 0; width: space.gap; height: space.height;
+                    moved(d) => { root.right-width = space.right-w - d; }
+                }
+                Dock {
+                    x: space.width - space.right-w; y: 0; width: space.right-w; height: space.thumbs-h;
+                    visible: root.show-thumbs;
+                    title: "Thumbs Window";
+                    icon: @image-url("icons/tab-thumbs.png");
+                    close => { root.show-thumbs = false; }
+                    thumbs := Thumbs { }
+                }
+                if root.show-thumbs && root.show-properties: Splitter {
+                    x: space.width - space.right-w; y: space.thumbs-h; width: space.right-w; height: space.gap;
+                    vertical: true;
+                    moved(d) => { root.right-split = max(0.1, min(0.9, root.right-split + d / space.height)); }
+                }
+                Dock {
+                    x: space.width - space.right-w;
+                    y: root.show-thumbs ? space.thumbs-h + space.gap : 0px;
+                    width: space.right-w;
+                    height: space.height - self.y;
+                    visible: root.show-properties;
+                    title: "Properties";
+                    icon: @image-url("icons/node-song.png");
+                    close => { root.show-properties = false; }
+                    Properties { }
+                }
+            }
+            Rectangle {
+                height: 24px;
+                Rectangle { y: 0; height: 1px; background: Theme.border; }
+                Text { x: 8px; width: parent.width - 16px; height: 100%; text: App.status; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; }
+            }
+        }
+        if App.live: Live { width: 100%; height: 100%; }
+        if App.drop-hover && !App.live: Rectangle {
+            background: #2f5d8ac0;
+            Text { text: "Drop to open"; font-size: 32px; color: white; }
+        }
+        if App.dialog != Dialog.none: Dialogs { width: 100%; height: 100%; }
+    }
+    forward-focus: keys;
+}

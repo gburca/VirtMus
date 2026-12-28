@@ -1,0 +1,119 @@
+import { App, PageView } from "state.slint";
+
+component PageBox inherits Rectangle {
+    in property <PageView> page;
+    in property <bool> separator;
+    in property <bool> vertical;
+    background: page.message != "" ? #402020 : page.ready ? white : black;
+    clip: true;
+    Image {
+        width: 100%;
+        height: 100%;
+        source: page.image;
+        image-fit: fill;
+        visible: page.ready;
+    }
+    if !page.ready: Text {
+        width: 90%;
+        height: 90%;
+        text: page.message != "" ? "Loading failed\n\n" + page.message : "Loading ...";
+        color: white;
+        font-size: 18px;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if separator: Rectangle {
+        x: root.vertical ? 0px : parent.width - 3px;
+        y: root.vertical ? parent.height - 3px : 0px;
+        width: root.vertical ? parent.width : 3px;
+        height: root.vertical ? 3px : parent.height;
+        background: red;
+    }
+}
+
+export component Live inherits Rectangle {
+    // The mouse is in use: show the pointer and a way out that needs no keyboard.
+    property <bool> mouse-active;
+    // Clicks and taps report a move as well, just before the press. Wait a moment to tell them
+    // apart, so that a pedal or a tap in the corner can't reveal the button and press it at once.
+    property <bool> mouse-moved;
+
+    // The strip slides under the window; only this one value is animated.
+    property <length> shown: App.offset;
+    animate shown { duration: App.turn-time; easing: cubic-bezier(0, 0.8, 1, 0.8); }
+    property <bool> vertical: App.live-vertical;
+    property <bool> on-side: App.live-rotation == 1 || App.live-rotation == 3;
+
+    background: black;
+    clip: true;
+
+    // Turned as a whole when the screen stands on its side.
+    turned := Rectangle {
+        width: root.on-side ? root.height : root.width;
+        height: root.on-side ? root.width : root.height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        transform-rotation: App.live-rotation * 90deg;
+        clip: true;
+        for page in App.pages: PageBox {
+            x: page.x - (root.vertical ? 0px : root.shown);
+            y: page.y - (root.vertical ? root.shown : 0px);
+            width: page.width;
+            height: page.height;
+            page: page;
+            vertical: root.vertical;
+            separator: !App.live-single;
+        }
+        if App.mark >= 0px && !App.live-single: Rectangle {
+            x: root.vertical ? 0px : App.mark;
+            y: root.vertical ? App.mark : 0px;
+            width: root.vertical ? 15px : 3px;
+            height: root.vertical ? 3px : 15px;
+            background: blue;
+        }
+        if App.mark >= 0px && !App.live-single: Rectangle {
+            x: root.vertical ? parent.width - 15px : App.mark;
+            y: root.vertical ? App.mark : parent.height - 15px;
+            width: root.vertical ? 15px : 3px;
+            height: root.vertical ? 3px : 15px;
+            background: blue;
+        }
+        if App.live-message != "": Text { text: App.live-message; color: white; font-size: 18px; }
+    }
+
+    TouchArea {
+        mouse-cursor: root.mouse-active ? default : none;
+        // Act on press, not release: a foot pedal may be held down.
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { App.turn(e.button == PointerEventButton.left); }
+            if e.kind == PointerEventKind.move {
+                if root.mouse-active { hide.restart(); } else { root.mouse-moved = !self.pressed; }
+            } else {
+                root.mouse-moved = false;
+            }
+        }
+    }
+    Timer {
+        interval: 150ms;
+        running: root.mouse-moved;
+        triggered => { root.mouse-moved = false; root.mouse-active = true; }
+    }
+    hide := Timer {
+        interval: 2s;
+        running: root.mouse-active;
+        triggered => { if !leave-area.has-hover { root.mouse-active = false; } }
+    }
+    // Low enough to stay clear of the menu bar that macOS slides in at the top edge.
+    Rectangle {
+        visible: root.mouse-active;
+        x: parent.width - self.width - 24px;
+        y: 64px;
+        width: 110px;
+        height: 44px;
+        border-radius: 8px;
+        background: leave-area.has-hover ? #2f5d8a : #202428d0;
+        Text { text: "× Leave"; font-size: 18px; color: white; }
+        leave-area := TouchArea { clicked => { App.command("leave-live"); } }
+    }
+}

@@ -1,0 +1,351 @@
+import { ScrollView, ListView } from "std-widgets.slint";
+import { App, TreeRow, NodeKind } from "state.slint";
+
+export global Theme {
+    out property <color> panel: #f0f0f0;
+    out property <color> border: #b8b8b8;
+    out property <color> text: #1a1a1a;
+    out property <color> dim: #808080;
+    out property <color> selected: #cce4f7;
+    out property <color> hover: #e5f1fb;
+    out property <color> tab-line: #f0962e;
+    out property <length> font-size: 13px;
+}
+
+component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 30px;
+    height: 30px;
+    border-radius: 3px;
+    border-width: self.enabled && touch.has-hover ? 1px : 0px;
+    border-color: #7eb4ea;
+    background: !self.enabled ? transparent : touch.pressed ? #c4e0f8 : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-enabled: enabled;
+    accessible-action-default => { root.clicked(); }
+    Image {
+        width: 24px;
+        height: 24px;
+        source: root.icon;
+        image-fit: contain;
+        opacity: root.enabled ? 1 : 0.3;
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    Tooltip { text: @markdown("\{root.tip}"); }
+}
+
+export component ToolButton inherits IconButton {
+    in property <string> command;
+    clicked => { App.command(self.command); }
+}
+
+// The dotted handle and line between groups of buttons.
+export component ToolGap inherits Rectangle {
+    width: 9px;
+    Rectangle { width: 1px; height: 22px; background: Theme.border; }
+}
+
+// A docked window: a tab with a close button, and the content below.
+export component Dock inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    callback close;
+    background: Theme.panel;
+    VerticalLayout {
+        Rectangle {
+            height: 26px;
+            background: #dcdcdc;
+            tab := Rectangle {
+                x: 0;
+                width: min(parent.width, layout.preferred-width);
+                background: white;
+                Rectangle { y: 0; height: 3px; background: Theme.tab-line; }
+                layout := HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 5px;
+                    padding-top: 3px;
+                    spacing: 5px;
+                    Image { width: 16px; source: root.icon; image-fit: contain; }
+                    Text { text: root.title; color: Theme.text; font-size: Theme.font-size; vertical-alignment: center; overflow: elide; }
+                    Text {
+                        width: 16px;
+                        text: "×";
+                        font-size: 17px;
+                        color: x-touch.has-hover ? #c02020 : Theme.dim;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        x-touch := TouchArea { clicked => { root.close(); } }
+                    }
+                }
+            }
+            Rectangle { x: tab.width; width: 1px; background: Theme.border; }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: white;
+            clip: true;
+            VerticalLayout { padding: 1px; @children }
+        }
+    }
+}
+
+// Drag to resize the windows on either side.
+export component Splitter inherits Rectangle {
+    in property <bool> vertical;
+    callback moved(length);
+    background: Theme.panel;
+    TouchArea {
+        mouse-cursor: root.vertical ? ns-resize : ew-resize;
+        moved => {
+            if self.pressed {
+                root.moved(root.vertical ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x);
+            }
+        }
+    }
+}
+
+component TreeLine inherits Rectangle {
+    in property <TreeRow> node;
+    in property <bool> drop-here;
+    in property <bool> drop-above;
+    in property <bool> focused;
+    callback toggle;
+    background: drop-here ? #ffe0b0 : node.selected ? (focused ? #90c8f6 : #d4d4d4) : transparent;
+    HorizontalLayout {
+        padding-left: 4px + root.node.depth * 18px;
+        spacing: 4px;
+        Rectangle {
+            width: 14px;
+            if root.node.expandable: Rectangle {
+                width: 11px;
+                height: 11px;
+                border-width: 1px;
+                border-color: #909090;
+                background: white;
+                Rectangle { width: 5px; height: 1px; background: #303030; }
+                if !root.node.expanded: Rectangle { width: 1px; height: 5px; background: #303030; }
+            }
+        }
+        Image { width: 16px; source: root.node.icon; image-fit: contain; }
+        Text {
+            text: root.node.name + (root.node.loading ? " (loading)" : "");
+            color: root.node.loading ? Theme.dim : Theme.text;
+            font-size: Theme.font-size;
+            font-italic: root.node.changed;
+            font-weight: root.node.incomplete ? 700 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+    if drop-above: Rectangle { y: 0; height: 2px; background: #e07000; }
+}
+
+export component Tree inherits FocusScope {
+    // 0: playlists, 1: tags.
+    in property <int> index;
+    in property <[TreeRow]> rows;
+    property <length> row-height: 20px;
+
+    public function reveal(row: int) {
+        if row * row-height + list.content-y < 0px {
+            list.content-y = -row * row-height;
+        } else if (row + 1) * row-height + list.content-y > list.visible-height {
+            list.content-y = min(0px, list.visible-height - (row + 1) * row-height);
+        }
+    }
+
+    key-pressed(e) => {
+        if e.modifiers.control && (e.text == "c" || e.text == "x" || e.text == "v") {
+            App.command(e.text == "c" ? "copy" : e.text == "x" ? "cut" : "paste");
+            return accept;
+        }
+        App.tree-key(root.index, e.text) ? accept : reject
+    }
+
+    menu := ContextMenuArea {
+        // Shown by hand, once the row under the mouse has been selected.
+        enabled: false;
+        Menu {
+            if App.node != NodeKind.none && App.node != NodeKind.tag: MenuItem { title: "Go Live"; enabled: App.can.go-live; activated => { App.command("go-live"); } }
+            if App.node == NodeKind.playlist: MenuItem { title: "Save PlayList"; enabled: App.can.playlist-save; activated => { App.command("playlist-save"); } }
+            if App.node == NodeKind.playlist: MenuItem { title: "Revert"; enabled: App.can.playlist-revert; activated => { App.command("playlist-revert"); } }
+            if App.node == NodeKind.song || App.node == NodeKind.listed-song || App.node == NodeKind.page: MenuItem { title: "Save Song"; enabled: App.can.song-save; activated => { App.command("song-save"); } }
+            if App.node == NodeKind.song || App.node == NodeKind.listed-song: MenuItem { title: "Save Song As…"; activated => { App.command("song-save-as"); } }
+            if App.node == NodeKind.song || App.node == NodeKind.listed-song: MenuItem { title: "Remove Song"; enabled: App.can.song-remove; activated => { App.command("song-remove"); } }
+            MenuSeparator { }
+            if App.node == NodeKind.playlist || App.node == NodeKind.default-list || App.node == NodeKind.all-songs || App.node == NodeKind.none: MenuItem { title: "New Song…"; activated => { App.command("song-new"); } }
+            if App.node == NodeKind.playlist || App.node == NodeKind.default-list || App.node == NodeKind.all-songs || App.node == NodeKind.none: MenuItem { title: "Open Song…"; activated => { App.command("song-open"); } }
+            if App.node == NodeKind.none: MenuItem { title: "New PlayList…"; activated => { App.command("playlist-new"); } }
+            if App.node == NodeKind.none: MenuItem { title: "Open PlayList…"; activated => { App.command("playlist-open"); } }
+            if App.node == NodeKind.song || App.node == NodeKind.listed-song: MenuItem { title: "Add Pages…"; activated => { App.command("pages-add"); } }
+            MenuSeparator { }
+            if App.node == NodeKind.song || App.node == NodeKind.listed-song || App.node == NodeKind.page: MenuItem { title: "Cut"; enabled: App.can.cut; activated => { App.command("cut"); } }
+            if App.node == NodeKind.song || App.node == NodeKind.listed-song || App.node == NodeKind.page: MenuItem { title: "Copy"; activated => { App.command("copy"); } }
+            if App.node != NodeKind.tag && App.node != NodeKind.none && App.node != NodeKind.all-songs: MenuItem { title: "Paste"; enabled: App.can.paste; activated => { App.command("paste"); } }
+            MenuSeparator { }
+            if App.node == NodeKind.page: MenuItem { title: "Clone Music Page"; activated => { App.command("page-clone"); } }
+            if App.node == NodeKind.page: MenuItem { title: "Remove Pages"; activated => { App.command("pages-remove"); } }
+            if App.node == NodeKind.song || App.node == NodeKind.listed-song: MenuItem { title: "Convert to JPG…"; enabled: App.can.pdf2jpg; activated => { App.command("pdf2jpg"); } }
+            if App.node == NodeKind.playlist || App.node == NodeKind.song || App.node == NodeKind.listed-song || App.node == NodeKind.page: MenuItem { title: "Rename…"; activated => { App.command("rename"); } }
+            MenuSeparator { }
+            if App.node == NodeKind.listed-song || App.node == NodeKind.page: MenuItem { title: "Move Up"; enabled: App.can.move; activated => { App.command("move-up"); } }
+            if App.node == NodeKind.listed-song || App.node == NodeKind.page: MenuItem { title: "Move Down"; enabled: App.can.move; activated => { App.command("move-down"); } }
+            if App.node == NodeKind.playlist: MenuItem { title: "Delete…"; activated => { App.command("playlist-delete"); } }
+        }
+
+        Rectangle {
+            background: white;
+            // Behind the rows: clicks on the empty space below them.
+            TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down {
+                        root.focus();
+                        App.tree-press(root.index, -1, e.button == PointerEventButton.right, false, false);
+                        if e.button == PointerEventButton.right { menu.show({ x: self.mouse-x, y: self.mouse-y }); }
+                    }
+                }
+            }
+            list := ListView {
+                for row[i] in root.rows: TreeLine {
+                    height: root.row-height;
+                    node: row;
+                    focused: root.has-focus;
+                    drop-here: root.index == 0 && App.drop-row == i;
+                    drop-above: root.index == 0 && App.drop-line == i;
+                    touch := TouchArea {
+                        property <bool> dragging;
+                        property <bool> on-toggle;
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down {
+                                self.dragging = false;
+                                root.focus();
+                                self.on-toggle = row.expandable && e.button == PointerEventButton.left
+                                    && self.mouse-x >= row.depth * 18px && self.mouse-x < row.depth * 18px + 20px;
+                                if self.on-toggle {
+                                    App.tree-expand(root.index, i);
+                                } else {
+                                    App.tree-press(root.index, i, e.button == PointerEventButton.right, e.modifiers.control, e.modifiers.shift);
+                                    if e.button == PointerEventButton.right {
+                                        menu.show({ x: self.mouse-x, y: self.absolute-position.y - root.absolute-position.y + self.mouse-y });
+                                    }
+                                }
+                            } else if e.kind == PointerEventKind.move {
+                                if self.pressed && !self.on-toggle && root.index == 0 {
+                                    if abs(self.mouse-y - self.pressed-y) > 6px || abs(self.mouse-x - self.pressed-x) > 6px { self.dragging = true; }
+                                    if self.dragging {
+                                        // Scroll when held near the top or bottom edge.
+                                        if self.absolute-position.y + self.mouse-y < root.absolute-position.y + 12px {
+                                            list.content-y = min(0px, list.content-y + 10px);
+                                        } else if self.absolute-position.y + self.mouse-y > root.absolute-position.y + root.height - 12px {
+                                            list.content-y = max(min(0px, list.visible-height - list.content-height), list.content-y - 10px);
+                                        }
+                                        App.tree-drag(i + self.mouse-y / root.row-height, e.modifiers.control || e.modifiers.alt);
+                                    }
+                                }
+                            } else if e.kind == PointerEventKind.up {
+                                if self.dragging {
+                                    self.dragging = false;
+                                    App.tree-drop();
+                                } else if !self.on-toggle && e.button == PointerEventButton.left {
+                                    App.tree-click(root.index, i, e.modifiers.control, e.modifiers.shift);
+                                }
+                            } else if e.kind == PointerEventKind.cancel {
+                                self.dragging = false;
+                                App.tree-drag-cancel();
+                            }
+                        }
+                        double-clicked => { if !self.on-toggle { App.tree-double-click(root.index, i); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The page pictures of a song. Drag one to change the order.
+export component Thumbs inherits Rectangle {
+    property <length> gap: 25px;
+    property <length> cell-w: 130px;
+    property <length> cell-h: 200px;
+    property <int> columns: max(1, floor((self.width - 12px - gap) / (cell-w + gap)));
+    property <length> margin: max(4px, (self.width - 12px - columns * cell-w - (columns - 1) * gap) / 2);
+    property <int> dragged: -1;
+    property <int> target: -1;
+    background: white;
+
+    public function reveal(i: int) {
+        if floor(i / columns) * (cell-h + gap) + gap + scroll.content-y < 0px {
+            scroll.content-y = -floor(i / columns) * (cell-h + gap);
+        } else if (floor(i / columns) + 1) * (cell-h + gap) + scroll.content-y > scroll.visible-height {
+            scroll.content-y = min(0px, scroll.visible-height - (floor(i / columns) + 1) * (cell-h + gap) - gap);
+        }
+    }
+
+    scroll := ScrollView {
+        content-width: root.width - 12px;
+        content-height: ceil(App.thumbs.length / root.columns) * (root.cell-h + root.gap) + root.gap;
+        for thumb[i] in App.thumbs: cell := Rectangle {
+            x: root.margin + mod(i, root.columns) * (root.cell-w + root.gap);
+            y: root.gap + floor(i / root.columns) * (root.cell-h + root.gap);
+            width: root.cell-w;
+            height: root.cell-h;
+            opacity: root.dragged == i ? 0.4 : 1;
+            Rectangle {
+                y: 0;
+                height: parent.height - 20px;
+                background: black;
+                Rectangle {
+                    width: thumb.width;
+                    height: thumb.height;
+                    background: thumb.message != "" ? #402020 : white;
+                    Image { width: 100%; height: 100%; source: thumb.image; image-fit: fill; visible: thumb.ready; }
+                    if !thumb.ready: Text {
+                        width: 90%; height: 90%;
+                        text: thumb.message != "" ? thumb.message : "Loading ...";
+                        color: thumb.message != "" ? white : Theme.dim;
+                        font-size: 10px;
+                        wrap: word-wrap; overflow: elide;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 20px;
+                height: 20px;
+                background: thumb.selected ? rgb(255, 102, 102) : transparent;
+                HorizontalLayout {
+                    alignment: center;
+                    Text { text: thumb.label; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+                }
+                clip: true;
+            }
+            if root.target == i && root.dragged != i: Rectangle { x: -root.gap / 2 - 1px; width: 3px; background: #e07000; }
+            if root.target == i + 1 && i + 1 == App.thumbs.length: Rectangle { x: parent.width + root.gap / 2 - 1px; width: 3px; background: #e07000; }
+            touch := TouchArea {
+                property <int> column: max(0, min(root.columns, round((cell.x + self.mouse-x - root.margin) / (root.cell-w + root.gap))));
+                property <int> line: max(0, floor((cell.y + self.mouse-y - root.gap / 2) / (root.cell-h + root.gap)));
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down {
+                        if e.button == PointerEventButton.right { App.thumb-open(i); } else { App.thumb-click(i); }
+                    } else if e.kind == PointerEventKind.move && self.pressed {
+                        if abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px { root.dragged = i; }
+                        if root.dragged == i { root.target = min(App.thumbs.length, self.line * root.columns + self.column); }
+                    } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                        if e.kind == PointerEventKind.up && root.dragged == i && root.target >= 0 { App.thumb-move(i, root.target); }
+                        root.dragged = -1;
+                        root.target = -1;
+                    }
+                }
+                double-clicked => { App.thumb-open(i); }
+            }
+            Tooltip { text: @markdown("\{thumb.name}"); }
+        }
+    }
+}

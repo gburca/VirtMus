@@ -1,0 +1,187 @@
+import { Button, ComboBox, Slider, ScrollView } from "std-widgets.slint";
+import { App, Tool } from "state.slint";
+import { Theme } from "parts.slint";
+
+component Label inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-size;
+    vertical-alignment: center;
+}
+
+component Swatch inherits Rectangle {
+    in property <color> value;
+    width: 22px;
+    height: 22px;
+    border-width: 1px;
+    border-color: touch.has-hover ? black : #a0a0a0;
+    background: value;
+    touch := TouchArea { clicked => { App.pick-color(root.value); } }
+}
+
+export component Annotations inherits VerticalLayout {
+    HorizontalLayout {
+        padding: 5px;
+        spacing: 7px;
+        height: 42px;
+        ComboBox {
+            width: 118px;
+            model: ["Rectangle", "Line", "Freehand"];
+            current-index: App.tool == Tool.rectangle ? 0 : App.tool == Tool.line ? 1 : 2;
+            selected => { App.tool = self.current-index == 0 ? Tool.rectangle : self.current-index == 1 ? Tool.line : Tool.freehand; }
+        }
+        color-button := Rectangle {
+            width: 54px;
+            border-width: 1px;
+            border-color: Theme.border;
+            border-radius: 3px;
+            background: App.brush;
+            Label { text: "Color"; color: App.brush.to-hsv().value > 0.6 && App.brush.to-hsv().hue > 30 && App.brush.to-hsv().hue < 200 ? black : white; }
+            TouchArea { clicked => { colors.show(); } }
+            colors := PopupWindow {
+                x: 0;
+                y: parent.height + 2px;
+                width: 250px;
+                height: 128px;
+                Rectangle {
+                    background: white;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    for row in 4: HorizontalLayout {
+                        x: 7px;
+                        y: 7px + row * 29px;
+                        spacing: 4px;
+                        for col in 9: Swatch {
+                            value: row == 3 ? hsv(0, 0, 1 - col / 8) : hsv(col * 40, row == 0 ? 0.35 : 0.9, row == 2 ? 0.55 : 0.95);
+                        }
+                    }
+                }
+            }
+        }
+        Label { text: "Size"; }
+        Slider { min-width: 50px; max-width: 160px; minimum: 1; maximum: 24; step: 1; value <=> App.brush-size; }
+        // How the brush looks on the page.
+        Rectangle {
+            width: 32px;
+            background: white;
+            border-width: 1px;
+            border-color: Theme.border;
+            Rectangle {
+                width: App.brush-size * 1px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: App.brush;
+                opacity: App.brush-opacity / 100;
+            }
+        }
+        Label { text: "Opacity"; }
+        Slider { min-width: 50px; max-width: 160px; minimum: 1; maximum: 100; step: 1; value <=> App.brush-opacity; }
+        clear := Button {
+            text: "Clear";
+            enabled: App.has-page;
+            clicked => { App.command("annotations-clear"); }
+            Tooltip { text: @markdown("Remove all annotations"); }
+        }
+        Rectangle { horizontal-stretch: 1; min-width: 0; }
+        Label { text: "Zoom"; }
+        zoom := Slider {
+            min-width: 50px;
+            max-width: 160px;
+            minimum: 10;
+            maximum: 100;
+            value: App.zoom * 100;
+            // Only once released, because the page is drawn again at the new size.
+            released(v) => { App.set-zoom(v / 100); }
+        }
+        // Dragging the slider replaces its binding, so set it by hand when the page is fitted.
+        property <float> app-zoom: App.zoom;
+        changed app-zoom => { zoom.value = self.app-zoom * 100; }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: black;
+        clip: true;
+        property <length> page-w: App.canvas-width * App.zoom * 1px;
+        property <length> page-h: App.canvas-height * App.zoom * 1px;
+        changed width => { App.canvas-resized(self.width, self.height); }
+        changed height => { App.canvas-resized(self.width, self.height); }
+        init => { App.canvas-resized(self.width, self.height); }
+        view := ScrollView {
+            content-width: max(self.visible-width, parent.page-w);
+            content-height: max(self.visible-height, parent.page-h);
+            if App.has-page: page := Rectangle {
+                x: max(0px, (view.visible-width - self.width) / 2);
+                y: max(0px, (view.visible-height - self.height) / 2);
+                width: App.canvas-width * App.zoom * 1px;
+                height: App.canvas-height * App.zoom * 1px;
+                background: App.page-error == "" ? white : #402020;
+                clip: true;
+                Image { width: 100%; height: 100%; source: App.page-image; image-fit: fill; }
+                Image { width: 100%; height: 100%; source: App.annotation-image; image-fit: fill; }
+                if App.page-error != "": Text { width: 80%; text: App.page-error; color: white; wrap: word-wrap; horizontal-alignment: center; }
+                if App.rect-visible: Rectangle {
+                    x: App.rect-x;
+                    y: App.rect-y;
+                    width: App.rect-width;
+                    height: App.rect-height;
+                    border-radius: App.brush-size * 0.5px;
+                    background: App.brush;
+                    opacity: App.brush-opacity / 100;
+                }
+                if App.stroke-visible: Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: self.width / 1px;
+                    viewbox-height: self.height / 1px;
+                    commands: App.stroke-path;
+                    stroke: App.brush;
+                    stroke-width: App.brush-size * 1px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    opacity: App.brush-opacity / 100;
+                }
+                if App.page-error == "": TouchArea {
+                    mouse-cursor: crosshair;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { App.draw(0, self.mouse-x, self.mouse-y); }
+                        if e.kind == PointerEventKind.move && self.pressed { App.draw(1, self.mouse-x, self.mouse-y); }
+                        if e.kind == PointerEventKind.up && e.button == PointerEventButton.left { App.draw(2, self.mouse-x, self.mouse-y); }
+                        if e.kind == PointerEventKind.cancel { App.draw(3, 0px, 0px); }
+                    }
+                }
+            }
+        }
+        // An overview for pages that don't fit: drag to move around.
+        if App.has-page && (page-w > view.visible-width + 1px || page-h > view.visible-height + 1px): panner := Rectangle {
+            property <float> scale: 128 / max(App.canvas-width, App.canvas-height);
+            x: view.visible-width - self.width - 8px;
+            y: 8px;
+            width: App.canvas-width * scale * 1px;
+            height: App.canvas-height * scale * 1px;
+            property <float> shrink: scale / App.zoom;
+            function move-to(mx: length, my: length) {
+                view.content-x = min(0px, max(view.visible-width - view.content-width, view.visible-width / 2 - mx / self.shrink));
+                view.content-y = min(0px, max(view.visible-height - view.content-height, view.visible-height / 2 - my / self.shrink));
+            }
+            background: white;
+            border-width: 2px;
+            border-color: red;
+            clip: true;
+            Image { width: 100%; height: 100%; source: App.page-image; image-fit: fill; }
+            Image { width: 100%; height: 100%; source: App.annotation-image; image-fit: fill; }
+            Rectangle {
+                x: -view.content-x * panner.shrink;
+                y: -view.content-y * panner.shrink;
+                width: min(panner.width, view.visible-width * panner.shrink);
+                height: min(panner.height, view.visible-height * panner.shrink);
+                border-width: 2px;
+                border-color: red;
+            }
+            Rectangle { border-width: 2px; border-color: red; }
+            TouchArea {
+                mouse-cursor: move;
+                pointer-event(e) => { if self.pressed || e.kind == PointerEventKind.down { panner.move-to(self.mouse-x, self.mouse-y); } }
+            }
+        }
+        if !App.has-page: Rectangle { background: rgb(204, 255, 204); }
+    }
+}

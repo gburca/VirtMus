@@ -1,0 +1,161 @@
+import { AboutSlint, Button, LineEdit, SpinBox, ComboBox, ProgressIndicator, ScrollView } from "std-widgets.slint";
+import { App, Dialog } from "state.slint";
+import { Theme } from "parts.slint";
+
+component Label inherits Text { color: Theme.text; font-size: Theme.font-size; vertical-alignment: center; }
+
+component Clef inherits Rectangle {
+    in property <int> value;
+    in property <image> icon;
+    in property <string> tip;
+    width: 64px;
+    height: 64px;
+    border-width: App.rotation == value ? 3px : 1px;
+    border-color: App.rotation == value ? #2f7dc8 : Theme.border;
+    border-radius: 4px;
+    background: white;
+    Image { width: 48px; height: 48px; source: root.icon; }
+    TouchArea { clicked => { App.rotation = root.value; } }
+    Tooltip { text: @markdown("\{root.tip}"); }
+}
+
+component Options inherits VerticalLayout {
+    padding: 16px;
+    spacing: 10px;
+    for entry in [
+        { label: "PlayList Directory", value: App.playlist-dir, command: "choose-playlist-dir" },
+        { label: "Songs Directory", value: App.song-dir, command: "choose-song-dir" },
+        { label: "SVG Editor", value: App.svg-editor, command: "choose-svg-editor" },
+    ]: HorizontalLayout {
+        spacing: 8px;
+        Label { width: 130px; text: entry.label; }
+        Rectangle {
+            horizontal-stretch: 1;
+            background: white;
+            border-width: 1px;
+            border-color: Theme.border;
+            HorizontalLayout { padding: 5px; Label { text: entry.value; overflow: elide; horizontal-stretch: 1; } }
+        }
+        Button { text: "Change…"; clicked => { App.command(entry.command); } }
+    }
+    Label { text: "Download a free SVG editor from: https://inkscape.org/"; color: #2060c0; TouchArea { mouse-cursor: pointer; clicked => { App.command("inkscape"); } } }
+    HorizontalLayout {
+        spacing: 8px;
+        Label { width: 130px; text: "Display orientation"; }
+        Clef { value: 0; icon: @image-url("icons/clef-000.png"); tip: "Normal"; }
+        Clef { value: 1; icon: @image-url("icons/clef-090.png"); tip: "Clockwise 90"; }
+        Clef { value: 2; icon: @image-url("icons/clef-180.png"); tip: "Upside Down"; }
+        Clef { value: 3; icon: @image-url("icons/clef-270.png"); tip: "Clockwise 270"; }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Label { width: 130px; text: "Page scroll"; }
+        Label { text: "Scroll percentage"; }
+        SpinBox { width: 100px; minimum: 0; maximum: 100; value <=> App.scroll-percent; }
+        Label { text: "Direction"; }
+        ComboBox {
+            width: 130px;
+            model: ["Horizontal", "Vertical"];
+            current-index: App.scroll-vertical ? 1 : 0;
+            selected => { App.scroll-vertical = self.current-index == 1; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle { width: 130px; }
+        Label { text: "Use \"0\" to scroll one page at a time."; }
+    }
+}
+
+export component Dialogs inherits Rectangle {
+    background: #00000050;
+    // Swallow everything meant for the window behind.
+    TouchArea { }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if App.dialog == Dialog.progress { return accept; }
+            if e.text == Key.Escape { App.answer(-1); }
+            if e.text == Key.Return { App.answer(0); }
+            accept
+        }
+    }
+    function take-focus() { if App.dialog == Dialog.input { input.focus(); input.select-all(); } else { keys.focus(); } }
+    init => { take-focus(); }
+    // One dialog may follow another directly.
+    property <int> serial: App.dialog-serial;
+    changed serial => { take-focus(); }
+
+    Rectangle {
+        width: min(root.width - 40px, App.dialog == Dialog.options ? 680px : App.dialog == Dialog.about ? 550px : 480px);
+        height: min(root.height - 20px, box.preferred-height);
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: #606060;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000080;
+        clip: true;
+        box := VerticalLayout {
+            if App.dialog == Dialog.about: Rectangle {
+                height: min(514px, root.height - 210px);
+                clip: true;
+                Image { y: 0; width: 550px; height: 514px; source: @image-url("icons/splash.png"); }
+                Text { x: 43px; y: 30px; color: white; font-size: 13px; text: "VirtMus version " + App.version + "   For more information visit: http://virtmus.com/"; }
+            }
+            if App.dialog == Dialog.about: HorizontalLayout {
+                padding: 12px;
+                padding-bottom: 0;
+                spacing: 12px;
+                Label { text: "Free software under the GNU General Public License.\nThe user interface is made with Slint:"; wrap: word-wrap; horizontal-stretch: 1; }
+                AboutSlint { width: 150px; height: 100px; }
+            }
+            if App.dialog != Dialog.about: Rectangle {
+                height: 30px;
+                background: #dcdcdc;
+                Label { x: 12px; height: 100%; text: App.dialog-title; font-weight: 600; }
+            }
+            if App.dialog == Dialog.options: Options { }
+            if App.dialog == Dialog.message || App.dialog == Dialog.input || App.dialog == Dialog.progress: HorizontalLayout {
+                padding: 16px;
+                padding-bottom: 4px;
+                spacing: 12px;
+                if App.dialog == Dialog.message: VerticalLayout {
+                    alignment: start;
+                    Image {
+                        width: 28px;
+                        height: 28px;
+                        source: App.dialog-icon == "question" ? @image-url("icons/question.png") : App.dialog-icon == "warning" ? @image-url("icons/warning.png") : @image-url("icons/info.png");
+                    }
+                }
+                Label { text: App.dialog-text; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            input-row := VerticalLayout {
+                visible: App.dialog == Dialog.input;
+                height: self.visible ? 48px : 0px;
+                padding: 8px;
+                padding-left: 16px;
+                padding-right: 16px;
+                input := LineEdit {
+                    text <=> App.dialog-input;
+                    accepted => { App.answer(0); }
+                    key-pressed(e) => { if e.text == Key.Escape { App.answer(-1); return accept; } reject }
+                }
+            }
+            if App.dialog == Dialog.progress: VerticalLayout {
+                padding: 16px;
+                ProgressIndicator { progress: App.progress; }
+            }
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Rectangle { horizontal-stretch: 1; }
+                for label[i] in App.dialog-buttons: Button {
+                    text: label;
+                    primary: i == 0;
+                    clicked => { App.answer(i); }
+                }
+            }
+        }
+    }
+}

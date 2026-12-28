@@ -1,0 +1,87 @@
+# VirtMus
+
+VirtMus (virtual music) is a free application that shows sheet music and turns pages without
+taking your hands (or feet) off the instrument. It also keeps a whole sheet music collection
+organised in songs and playlists. See <http://virtmus.com/>.
+
+## Build and run
+
+Install Rust from <https://rustup.rs>.
+
+**macOS** (also needs `xcode-select --install`):
+
+    ./run-macos.sh
+
+The script builds `target/release/VirtMus.app` and opens it. A bare program started from a terminal,
+tmux or ssh may fill the screen but never receive a key.
+
+**Linux and Windows:**
+
+    cargo run --release -p virtmus
+
+The first time, choose the folders with your playlists and songs in *File > Open Music Folder*.
+If you have used VirtMus 4 or older, see [Coming from the Java version](#coming-from-the-java-version).
+`--help` lists the command line options.
+
+## Performing
+
+Select a playlist, song or page and press F5 (*Go Live*). A playlist plays all its songs as one strip.
+
+| Input | Action |
+|---|---|
+| any key, left click or tap | forward |
+| Page Up, Left, Up, other mouse buttons | back |
+| 1, Home, F5 | first page |
+| Esc, or move the mouse and click *Leave* | leave |
+
+The red lines separate pages. What is at the blue marks moves to the edge at the next turn.
+*Tools > Options* has the scroll amount and direction, and the orientation of the screen.
+
+## Annotations
+
+An annotation is an SVG drawing stored in the song file. Its coordinates are:
+
+- for pictures: the pixels of the picture;
+- for PDFs: the size in the `<svg>` element, stretched over the page. New drawings use
+  1920 units for the short side of the page.
+
+The `width` and `height` on `<annotationSVG>` are only a fallback, for a drawing without a size.
+
+## Code
+
+- `core`: file formats, finding moved files, rendering, editing and saving. No user interface.
+- `app`: the program. `ui/*.slint` is the window, `src/*.rs` what it does.
+
+`cargo test` runs the tests. To render every page of a library and check that every song survives
+saving, without writing anything:
+
+    cargo run --release -p virtmus-core --example check_library -- ~/Music/Sheet
+
+## Not tried yet
+
+Windows, Wayland (which can't receive dropped files), and touch screens.
+
+## Licence
+
+GPL 2 or later, see `LICENSE.txt`. Slint is used under its GPL 3 option, so programs built from this
+code are covered by GPL 3.
+
+## Coming from the Java version
+
+VirtMus up to 4.20 was written in Java. Version 5 is a rewrite in Rust and [Slint](https://slint.dev).
+The last Java release is still at <https://github.com/gburca/VirtMus/releases/tag/rel-4.20>.
+
+### Moving your music over
+
+1. Make a copy of your music folder. Version 5 reads all older songs and playlists, but the Java
+   version isn't meant to read what version 5 has saved.
+2. Choose the folders with your playlists and songs in *File > Open Music Folder*. Other settings
+   aren't taken over; they are in *Tools > Options*.
+
+### What is different
+
+- Not carried over: moving windows by dragging their tabs (they can be resized, closed and reopened),
+  the shortcut editor, usage statistics, and choosing the PDF renderer with a tag.
+- The Java version drew on PDFs in a size taken from the PDF or from the largest screen. The size in
+  the `<svg>` element says which, and such drawings keep it. It also changed the `width` and `height`
+  on `<annotationSVG>` at every save, so these can't be relied on.

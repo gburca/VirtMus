@@ -1,0 +1,290 @@
+use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
+use virtmus_core::{
+    annot::{self, Annotation, Brush, Shape},
+    engine::Hayro,
+    library::Library,
+    model::{Page, Playlist, Rotation, Song},
+    queue::{Job, JobId, Purpose, RenderQueue},
+    render::{Layer, PageSource, Renderer},
+    workspace::{self, Item, Workspace},
+};
+
+struct TempDir(PathBuf);
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("virtmus-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn renderer() -> Renderer {
+    Renderer::new(Arc::new(Hayro))
+}
+
+/// 40x20 image: left half red, right half blue.
+fn image(dir: &Path) -> PathBuf {
+    let path = dir.join("page.png");
+    image::RgbImage::from_fn(40, 20, |x, _| image::Rgb(if x < 20 { [255, 0, 0] } else { [0, 0, 255] }))
+        .save(&path)
+        .unwrap();
+    path
+}
+
+fn page(file: PathBuf, rotation: Rotation, svg: Option<&str>) -> PageSource {
+    let annotation = svg.map(|s| Annotation { svg: s.into(), saved_size: None });
+    PageSource { file: Ok(file), page_num: 0, rotation, annotation, native: (40.0, 20.0), is_pdf: false }
+}
+
+#[test]
+fn parses_old_and_new_songs() {
+    let old = r#"<song><name>Old</name><pages><page><sourceFile>a.jpg</sourceFile>
+        <rotation>Clockwise_90</rotation></page></pages></song>"#;
+    let s = Song::parse(old, Path::new("x.song.xml")).unwrap();
+    assert_eq!((s.display_name().as_str(), s.pages.len(), s.pages[0].rotation), ("Old", 1, Rotation::R90));
+
+    let new = r#"<song version="4.20"><Pages><page><sourceFile pageNum="7">b.pdf</sourceFile>
+        <rotation>Clockwise_0</rotation><annotationSVG>&lt;svg/&gt;</annotationSVG></page></Pages></song>"#;
+    let s = Song::parse(new, Path::new("/m/Țuștă.song.xml")).unwrap();
+    assert_eq!((s.display_name().as_str(), s.pages[0].page_num), ("Țuștă", 7));
+    assert_eq!(s.pages[0].annotation.as_ref().map(|a| &*a.svg), Some("<svg/>"));
+}
+
+#[test]
+fn rejects_the_wrong_kind_of_file() {
+    assert!(Song::parse("<PlayList/>", Path::new("x")).is_err());
+    assert!(Playlist::parse("<song/>", Path::new("x")).is_err());
+    assert!(Song::parse("not xml", Path::new("x")).is_err());
+}
+
+#[test]
+fn maps_foreign_paths_onto_the_library() {
+    let tmp = TempDir::new("paths");
+    let root = tmp.0.join("Sheet");
+    std::fs::create_dir_all(root.join("PDFs")).unwrap();
+    let file = root.join("PDFs/x.pdf");
+    std::fs::write(&file, "").unwrap();
+    let lib = Library::new([root.clone()]);
+    let want = Some(lib.roots[0].join("PDFs/x.pdf"));
+    let song = lib.roots[0].join("PDFs/x.song.xml");
+    for raw in ["C:\\Data\\Music\\Sheet\\PDFs\\x.pdf", "/Users/me/Sheet/PDFs/x.pdf", "x.pdf"] {
+        assert_eq!(lib.resolve(raw, &song), want, "{raw}");
+    }
+    // An unknown folder: use the file next to the song.
+    assert_eq!(lib.resolve("C:\\Other\\x.pdf", &song), want);
+    assert_eq!(lib.resolve("C:\\Music\\Sheet\\PDFs\\gone.pdf", &song), None);
+}
+
+#[test]
+fn rotates_clockwise() {
+    let tmp = TempDir::new("rotate");
+    let b = renderer().render(&page(image(&tmp.0), Rotation::R90, None), Layer::Finished, 20, 40).unwrap();
+    assert_eq!((b.width, b.height), (20, 40));
+    // The left (red) half ends up on top.
+    assert_eq!(&b.rgba[..4], [255, 0, 0, 255]);
+    assert_eq!(&b.rgba[b.rgba.len() - 4..], [0, 0, 255, 255]);
+}
+
+#[test]
+fn scales_annotations_with_the_image() {
+    let tmp = TempDir::new("svg");
+    // In image pixels: covers the top-left quarter.
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg"><rect width="20" height="10" fill="#00ff00"/></svg>"##;
+    let b = renderer().render(&page(image(&tmp.0), Rotation::R0, Some(svg)), Layer::Finished, 80, 40).unwrap();
+    let px = |x: usize, y: usize| &b.rgba[(y * 80 + x) * 4..][..4];
+    assert_eq!(px(10, 10), [0, 255, 0, 255]);
+    assert_eq!(px(10, 30), [255, 0, 0, 255]);
+    assert_eq!(px(70, 10), [0, 0, 255, 255]);
+}
+
+#[test]
+fn bad_files_are_errors_not_crashes() {
+    let tmp = TempDir::new("bad");
+    for name in ["bad.pdf", "bad.jpg"] {
+        let path = tmp.0.join(name);
+        std::fs::write(&path, "garbage").unwrap();
+        assert!(renderer().render(&page(path, Rotation::R0, None), Layer::Finished, 10, 10).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn queue_renders_what_is_wanted() {
+    let tmp = TempDir::new("queue");
+    let source = Arc::new(page(image(&tmp.0), Rotation::R0, None));
+    let (tx, rx) = mpsc::channel();
+    let queue = RenderQueue::new(2, Arc::new(renderer()), move |id, r| {
+        tx.send((id.page, r.is_ok())).unwrap();
+    });
+    let job = |page| Job { id: JobId { purpose: Purpose::Live, set: 1, layer: Layer::Finished, page, width: 40, height: 20 }, source: source.clone() };
+    queue.set_wanted(Purpose::Live, (0..5).map(job).collect());
+    let mut done: Vec<_> =
+        (0..5).map(|_| rx.recv_timeout(Duration::from_secs(10)).unwrap()).collect();
+    done.sort();
+    assert_eq!(done, (0..5).map(|p| (p, true)).collect::<Vec<_>>());
+}
+
+const BRUSH: Brush = Brush { rgb: [1, 2, 3], opacity: 0.7, size: 10.0 };
+
+#[test]
+fn songs_survive_saving() {
+    let mut song = Song::parse("<song><Pages/></song>", Path::new("/m/a.song.xml")).unwrap();
+    song.name = Some("Țuștă & <co>".into());
+    song.notes = Some("one\r\ntwo".into());
+    let mut p = Page::new("/m/a & b.pdf".into(), 3);
+    p.rotation = Rotation::R270;
+    p.annotation = Some(annot::add_shape(None, (100.0, 200.0), &Shape::Line(vec![(1.0, 2.0)]), &BRUSH).unwrap());
+    song.pages.push(p);
+    let back = Song::parse(&song.to_xml(), &song.path).unwrap();
+    assert_eq!((&back.name, &back.notes, &back.tags), (&song.name, &song.notes, &None));
+    let (a, b) = (&song.pages[0], &back.pages[0]);
+    assert_eq!((&a.source, a.page_num, a.rotation, &a.annotation), (&b.source, b.page_num, b.rotation, &b.annotation));
+}
+
+#[test]
+fn shapes_go_into_existing_drawings() {
+    let line = Shape::Line(vec![(1.0, 2.0), (3.0, 4.0)]);
+    // As written by Batik, by Inkscape with a prefix, and an empty one.
+    for svg in [
+        "<svg xmlns='http://www.w3.org/2000/svg' width='50' height='60'><!-- </svg> --><g><path d='M0 0'/></g></svg >",
+        "<?xml version='1.0'?><s:svg xmlns:s='http://www.w3.org/2000/svg'><s:g/></s:svg>",
+        "<svg xmlns='http://www.w3.org/2000/svg'/>",
+    ] {
+        let old = Annotation { svg: svg.into(), saved_size: None };
+        let new = annot::add_shape(Some(&old), (50.0, 60.0), &line, &BRUSH).unwrap();
+        let doc = roxmltree::Document::parse(&new.svg).unwrap();
+        let last = doc.root_element().children().rfind(|n| n.is_element()).unwrap();
+        assert_eq!((last.tag_name().name(), last.tag_name().namespace()), ("path", Some("http://www.w3.org/2000/svg")));
+        assert_eq!(annot::canvas(Some(&new), (5.0, 6.0), true), (50.0, 60.0), "{svg}");
+    }
+}
+
+#[test]
+fn canvas_does_not_depend_on_the_last_save() {
+    // Real case: drawn on a 1920x2484 canvas, then saved on a computer with a smaller screen.
+    let a = Annotation {
+        svg: "<svg xmlns='http://www.w3.org/2000/svg' width='1920' height='2484'/>".into(),
+        saved_size: Some((1484.0, 1920.0)),
+    };
+    assert_eq!(annot::canvas(Some(&a), (612.0, 792.0), true), (1920.0, 2484.0));
+    assert_eq!(annot::canvas(Some(&a), (2130.0, 3167.0), false), (2130.0, 3167.0));
+    assert_eq!(annot::canvas(None, (612.0, 792.0), true), (1920.0, 2485.0));
+}
+
+#[test]
+fn external_editor_round_trip() {
+    let canvas = (100.0, 200.0);
+    let old = annot::add_shape(None, canvas, &Shape::Rect { from: (9.0, 9.0), to: (1.0, 1.0) }, &BRUSH).unwrap();
+    let sent = annot::with_background(Some(&old), canvas, "/tmp/a & b.png").unwrap();
+    assert!(sent.find("VirtMusBackground").unwrap() < sent.find("<rect").unwrap());
+    let back = annot::from_editor(&sent, canvas).unwrap().unwrap();
+    assert!(!back.svg.contains("VirtMusBackground") && back.svg.contains("<rect"));
+    let nothing = annot::with_background(None, canvas, "/tmp/a.png").unwrap();
+    assert_eq!(annot::from_editor(&nothing, canvas).unwrap(), None);
+    assert!(annot::from_editor("not svg", canvas).is_err());
+}
+
+#[test]
+fn page_ranges() {
+    assert_eq!(workspace::parse_range("1-3, 5,9-20", 10), [1, 2, 3, 5, 9, 10]);
+    assert_eq!(workspace::parse_range("0-2", 10), [1, 2]);
+    assert!(workspace::parse_range("x,-,", 10).is_empty());
+}
+
+/// Two songs and a playlist that also names a file that is gone.
+fn workspace(tmp: &TempDir) -> Workspace {
+    let dir = &tmp.0;
+    image(dir);
+    for (name, title) in [("a", "beta"), ("b", "Alpha")] {
+        let xml = format!("<song><Name>{title}</Name><Tags>x, {name}</Tags><Pages><page><sourceFile>C:\\old\\page.png</sourceFile></page></Pages></song>");
+        std::fs::write(dir.join(format!("{name}.song.xml")), xml).unwrap();
+    }
+    let list = "<PlayList><Tags>x</Tags><SongFiles><file>a.song.xml</file><file>/gone/z.song.xml</file><file>b.song.xml</file></SongFiles></PlayList>";
+    std::fs::write(dir.join("p.playlist.xml"), list).unwrap();
+    Workspace::load(dir, dir)
+}
+
+fn titles(ws: &Workspace, list: usize) -> Vec<String> {
+    ws.lists[list].song_ids().map(|s| ws.song(s).display_name()).collect()
+}
+
+#[test]
+fn loads_a_workspace() {
+    let tmp = TempDir::new("ws");
+    let ws = workspace(&tmp);
+    assert_eq!(titles(&ws, 1), ["Alpha", "beta"]);
+    assert_eq!(titles(&ws, 2), ["beta", "Alpha"]);
+    assert_eq!(ws.lists[2].name(), "p");
+    assert!(ws.lists[2].is_missing_songs() && !ws.is_dirty());
+    let tags = ws.tags();
+    assert_eq!(tags.keys().collect::<Vec<_>>(), ["a", "b", "x"]);
+    assert_eq!((tags["x"].lists.len(), tags["x"].songs.len()), (1, 2));
+}
+
+#[test]
+fn edits_are_shared_and_saved() {
+    let tmp = TempDir::new("edit");
+    let mut ws = workspace(&tmp);
+    let list = ws.lists[2].id;
+    let Item::Song(song) = ws.lists[2].items[0].item else { panic!() };
+    ws.edit_song(song, |s| s.name = Some("Zeta".into()));
+    assert_eq!(ws.reorder(list, 0, 3), 2);
+    assert_eq!(ws.reorder(list, 0, 1), 0, "dropping an item on itself changes nothing");
+    assert_eq!(ws.save_all(), (2, vec![]));
+    assert!(!ws.is_dirty());
+    let again = Workspace::load(&tmp.0, &tmp.0);
+    assert_eq!(titles(&again, 2), ["Alpha", "Zeta"]);
+    assert!(again.lists[2].is_missing_songs(), "the missing song is still listed");
+    assert!(again.song(0).pages[0].source.ends_with("page.png"));
+    assert!(Path::new(&again.lists[2].file.songs[2]).is_file());
+    assert!(!std::fs::read_dir(&tmp.0).unwrap().flatten().any(|f| f.path().extension().unwrap() == "tmp"));
+}
+
+#[test]
+fn save_as_keeps_the_original() {
+    let tmp = TempDir::new("saveas");
+    let mut ws = workspace(&tmp);
+    let Item::Song(song) = ws.lists[2].items[0].item else { panic!() };
+    let original = ws.song(song).path.clone();
+    let before = std::fs::read(&original).unwrap();
+    ws.edit_song(song, |s| s.name = Some("Copy".into()));
+    std::fs::create_dir(tmp.0.join("sub")).unwrap();
+    ws.save_song_as(song, &tmp.0.join("sub/c.song.xml")).unwrap();
+    assert_eq!(std::fs::read(&original).unwrap(), before);
+    assert_eq!(titles(&ws, 1), ["Alpha", "beta", "Copy"]);
+    assert_eq!(titles(&ws, 2), ["Copy", "Alpha"]);
+    let page = &ws.song(song).pages[0].source;
+    assert!(Path::new(page).is_file(), "{page}");
+}
+
+#[test]
+fn failed_saves_keep_the_changes() {
+    let tmp = TempDir::new("fail");
+    let mut ws = workspace(&tmp);
+    let Item::Song(song) = ws.lists[2].items[0].item else { panic!() };
+    ws.edit_song(song, |s| s.path = tmp.0.join("no/such/dir.song.xml"));
+    let (saved, errors) = ws.save_all();
+    assert_eq!((saved, errors.len()), (0, 1));
+    assert!(ws.is_dirty());
+}
+
+#[test]
+fn revert_and_delete() {
+    let tmp = TempDir::new("revert");
+    let mut ws = workspace(&tmp);
+    let list = ws.lists[2].id;
+    ws.remove(list, 0);
+    assert!(ws.lists[2].dirty);
+    ws.revert_list(list).unwrap();
+    assert_eq!((ws.lists[2].id, ws.lists[2].items.len(), ws.lists[2].dirty), (list, 3, false));
+    ws.delete_list(list).unwrap();
+    assert!(!tmp.0.join("p.playlist.xml").exists() && tmp.0.join("a.song.xml").exists());
+    ws.delete_list(ws.lists[1].id).unwrap();
+    assert_eq!(ws.lists.len(), 2, "All Songs can't be deleted");
+}

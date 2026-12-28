@@ -1,0 +1,179 @@
+// Everything the Rust code shares with the window.
+
+// A line in one of the trees.
+export struct TreeRow {
+    depth: int,
+    name: string,
+    icon: image,
+    expandable: bool,
+    expanded: bool,
+    selected: bool,
+    // Has unsaved changes.
+    changed: bool,
+    // Some of its files are missing.
+    incomplete: bool,
+    loading: bool,
+}
+
+export struct Thumb {
+    name: string,
+    // The name, shortened to fit.
+    label: string,
+    // Size of the picture; the cell around it is always the same.
+    width: length,
+    height: length,
+    image: image,
+    ready: bool,
+    message: string,
+    selected: bool,
+}
+
+// A page in the strip shown while performing.
+export struct PageView {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    image: image,
+    ready: bool,
+    message: string,
+}
+
+// What can be done with the current selection.
+export struct Can {
+    playlist-save: bool,
+    playlist-revert: bool,
+    playlist-delete: bool,
+    song-save: bool,
+    song-save-as: bool,
+    song-remove: bool,
+    pdf2jpg: bool,
+    pages-add: bool,
+    page: bool,
+    rename: bool,
+    save-all: bool,
+    go-live: bool,
+    undo: bool,
+    copy: bool,
+    cut: bool,
+    paste: bool,
+    move: bool,
+}
+
+export struct Property {
+    label: string,
+    value: string,
+    editable: bool,
+    hint: string,
+}
+
+export enum NodeKind { none, default-list, all-songs, playlist, song, listed-song, page, tag }
+export enum Tool { rectangle, line, freehand }
+export enum Dialog { none, message, input, options, about, progress }
+
+export global App {
+    // Runs a command from a menu, the toolbar or a dialog.
+    callback command(string);
+
+    // For the rows the trees are made of.
+    out property <image> icon-list: @image-url("icons/node-playlist.png");
+    out property <image> icon-song: @image-url("icons/node-song.png");
+    out property <image> icon-tag: @image-url("icons/node-tag.png");
+
+    in property <Can> can;
+    in property <string> status;
+    in property <bool> drop-hover;
+
+    // Trees: 0 is the playlists, 1 the tags.
+    in property <[TreeRow]> playlist-rows;
+    in property <[TreeRow]> tag-rows;
+    in property <NodeKind> node;
+    callback tree-press(tree: int, row: int, right-button: bool, toggle: bool, range: bool);
+    callback tree-click(tree: int, row: int, toggle: bool, range: bool);
+    callback tree-expand(tree: int, row: int);
+    callback tree-double-click(tree: int, row: int);
+    callback tree-key(tree: int, key: string) -> bool;
+    // Dragging within the playlists. `position` counts rows: 2.5 is the middle of the third.
+    callback tree-drag(position: float, copy: bool);
+    callback tree-drop();
+    callback tree-drag-cancel();
+    // The row dropped onto, or the line between rows.
+    in property <int> drop-row: -1;
+    in property <int> drop-line: -1;
+
+    in property <[Thumb]> thumbs;
+    in property <string> thumb-title;
+    callback thumb-click(int);
+    callback thumb-open(int);
+    callback thumb-move(from: int, before: int);
+
+    in property <[Property]> properties;
+    // Typing is only noted; it takes effect on commit, or when something else is selected.
+    callback property-edited(row: int, value: string);
+    callback property-commit();
+    callback property-cancel();
+
+    // Annotations. The canvas is measured in the units annotations are stored in.
+    in property <bool> has-page;
+    in property <string> page-error;
+    in property <float> canvas-width: 1;
+    in property <float> canvas-height: 1;
+    in property <float> zoom: 1;
+    in property <image> page-image;
+    in property <image> annotation-image;
+    in-out property <Tool> tool: Tool.rectangle;
+    in property <color> brush: red;
+    in-out property <float> brush-size: 10;
+    in-out property <float> brush-opacity: 70;
+    // The shape that is being drawn.
+    in property <bool> stroke-visible;
+    in property <string> stroke-path;
+    in property <length> rect-x;
+    in property <length> rect-y;
+    in property <length> rect-width;
+    in property <length> rect-height;
+    in property <bool> rect-visible;
+    callback canvas-resized(length, length);
+    callback set-zoom(float);
+    callback draw(kind: int, x: length, y: length);
+    callback pick-color(color);
+
+    // Dialogs
+    in-out property <Dialog> dialog: Dialog.none;
+    in property <string> dialog-title;
+    in property <string> dialog-text;
+    in property <[string]> dialog-buttons;
+    in property <string> dialog-icon;
+    in-out property <string> dialog-input;
+    in property <float> progress;
+    // Changes whenever a dialog opens.
+    in property <int> dialog-serial;
+    callback answer(int);
+
+    // Options
+    in-out property <string> playlist-dir;
+    in-out property <string> song-dir;
+    in-out property <string> svg-editor;
+    in-out property <int> rotation;
+    in-out property <int> scroll-percent: 100;
+    in-out property <bool> scroll-vertical;
+    // The scroll amount in use, for the toolbar.
+    in property <int> scroll-amount: 100;
+    callback set-scroll-amount(int);
+
+    in property <string> version;
+
+    // Performing
+    in property <bool> live;
+    in property <[PageView]> pages;
+    in property <length> offset;
+    in property <duration> turn-time;
+    in property <bool> live-vertical;
+    in property <int> live-rotation;
+    // Where the next turn takes hold: what is at the mark now moves to the edge.
+    in property <length> mark: -1px;
+    // No separators or marks when pages are shown one at a time.
+    in property <bool> live-single;
+    in property <string> live-message;
+    callback turn(bool);
+}

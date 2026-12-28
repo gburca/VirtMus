@@ -1,0 +1,31 @@
+[package]
+name = "virtmus"
+description = "VirtMus: a virtual music stand"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["pdfium"]
+pdfium = ["virtmus-core/pdfium"]
+# Slint's other GPU renderer (Vulkan/Metal/Direct3D). Downloads prebuilt Skia libraries.
+skia = ["slint/renderer-skia"]
+
+[dependencies]
+virtmus-core = { path = "../core", default-features = false }
+slint = { version = "~1.19.1", default-features = false, features = [
+    "std", "compat-1-2", "backend-winit", "renderer-femtovg",
+    "unstable-winit-030", # raw window events, for files dropped from the desktop
+    "raw-window-handle-06", # to attach file dialogs to the window
+] }
+keepawake = "0.6"
+open = "5"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+
+# Load fontconfig at run time, so that building on Linux doesn't need its -dev package.
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
+
+[build-dependencies]
+slint-build = "~1.19.1"

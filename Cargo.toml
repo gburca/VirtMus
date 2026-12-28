@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["core", "app"]
+
+[workspace.package]
+version = "5.0.0-alpha.1"
+edition = "2021"
+rust-version = "1.95"
+license = "GPL-2.0-or-later"
+
+# Rendering is CPU-heavy: keep dependencies optimised even in debug builds.
+[profile.dev.package."*"]
+opt-level = 3
