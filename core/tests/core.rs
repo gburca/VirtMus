@@ -389,7 +389,7 @@ fn relative_paths_survive_moving_the_library() {
     let song_file = root.join("Songs/a.song.xml");
     let saved = Song::load(&song_file).unwrap().pages[0].source.clone();
     let picture = root.join("Scans 1 & 2/page.png");
-    assert_eq!(saved, FileRef { path: picture.to_str().unwrap().into(), relative: Some("../Scans 1 & 2/page.png".into()) });
+    assert_eq!(saved, FileRef { relative: Some("../Scans 1 & 2/page.png".into()), ..FileRef::from(&*picture) });
     let text = |p: &Path| std::fs::read_to_string(p).unwrap();
     assert!(text(&root.join("p.playlist.xml")).contains("<file relative=\"Songs/a.song.xml\">"));
 

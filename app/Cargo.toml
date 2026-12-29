@@ -48,7 +48,7 @@ extended-description = """
 VirtMus shows sheet music and turns pages without taking your hands off the
 instrument. It keeps PDFs and pictures organised in songs and playlists."""
 # The program loads these itself, so they can't be found automatically.
-depends = "$auto, libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libegl1, libgl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libwayland-client0, libwayland-egl1"
+depends = "$auto, libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libegl1, libgl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libwayland-client0, libwayland-egl1, fonts-dejavu-core | fonts-liberation | fonts-noto-core"
 recommends = "xdg-desktop-portal"
 assets = [
     ["target/release/virtmus", "usr/bin/", "755"],

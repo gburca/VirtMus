@@ -55,7 +55,7 @@ jobs:
       - run: |
           rustup update stable --no-self-update
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
-      - run: cargo test --release --locked --workspace
+      - run: cargo test --release --locked --workspace --no-fail-fast
       - run: packaging/macos/dmg.sh THIRD-PARTY-LICENSES.html "$NAME.dmg"
       - name: Start the program from the disk image
         run: |
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: licenses }
       - run: rustup update stable --no-self-update
-      - run: cargo test --release --locked --workspace
+      - run: cargo test --release --locked --workspace --no-fail-fast
       - run: cargo build --release --locked -p virtmus
       - name: Installer and zip
         shell: pwsh
@@ -109,6 +109,7 @@ jobs:
   linux:
     needs: prepare
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { arch: x64, runner: ubuntu-22.04 }
@@ -126,7 +127,9 @@ jobs:
           rustup update stable --no-self-update
           cargo install --locked cargo-deb --version 3.8.0
           cargo install --locked cargo-generate-rpm --version 0.21.1
-      - run: cargo test --release --locked --workspace
+      - name: Install a font, for the tests that write on pages
+        run: sudo apt-get update -q && sudo apt-get install -qy fonts-dejavu-core
+      - run: cargo test --release --locked --workspace --no-fail-fast
       - run: cargo build --release --locked -p virtmus
       - name: Packages
         run: |

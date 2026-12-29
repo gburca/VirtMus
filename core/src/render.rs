@@ -7,7 +7,7 @@ use crate::model::{Page, Rotation, Song};
 use crate::Result;
 use fast_image_resize::{images::Image, PixelType, Resizer};
 use image::RgbaImage;
-use resvg::{tiny_skia, usvg};
+use resvg::{tiny_skia, usvg, usvg::fontdb};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -198,10 +198,38 @@ fn render_image(path: &Path, w: u32, h: u32) -> Result<Bitmap> {
 
 pub(crate) fn parse_svg(svg: &str) -> Result<usvg::Tree> {
     // Loads the system fonts the first time an annotation contains text.
-    static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(usvg::FontdbResolver::system);
+    static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(|| {
+        usvg::FontdbResolver::new(|| {
+            let mut fonts = fontdb::Database::new();
+            fonts.load_system_fonts();
+            use_installed_fonts(&mut fonts);
+            fonts
+        })
+    });
     let opt = usvg::Options { font_family: "sans-serif".into(), ..Default::default() };
     let resolvers = usvg::Resolvers { font: &*FONTS, ..Default::default() };
     usvg::Tree::from_str(svg, &opt, &resolvers).map_err(|e| e.to_string())
+}
+
+/// Text without a font isn't drawn at all, and on Linux the standard names can lead to fonts that
+/// aren't installed. Let those names stand for a font that is.
+fn use_installed_fonts(fonts: &mut fontdb::Database) {
+    use fontdb::{Database, Family, Query, Style};
+    let has = |fonts: &Database, f: Family| fonts.query(&Query { families: &[f], ..Default::default() }).is_some();
+    let usual = ["Arial", "Liberation Sans", "DejaVu Sans", "Noto Sans", "Open Sans", "Roboto", "Ubuntu", "Cantarell", "FreeSans"];
+    let known = usual.into_iter().find(|name| has(fonts, Family::Name(name))).map(String::from);
+    let any = || {
+        let plain = fonts.faces().find(|f| f.style == Style::Normal && !f.monospaced);
+        plain.or_else(|| fonts.faces().next()).and_then(|f| Some(f.families.first()?.0.clone()))
+    };
+    let Some(name) = known.or_else(any) else { return };
+    if !has(fonts, Family::SansSerif) {
+        fonts.set_sans_serif_family(name.clone());
+    }
+    // Also used for every font that a drawing names and that isn't installed.
+    if !has(fonts, Family::Serif) {
+        fonts.set_serif_family(name);
+    }
 }
 
 /// Draw an annotation over the unrotated page. `canvas` is the area the page covers in the SVG.
@@ -230,4 +258,23 @@ fn rotate(b: Bitmap, rotation: Rotation) -> Bitmap {
         _ => image::imageops::rotate270(&img),
     };
     Bitmap { width: img.width(), height: img.height(), rgba: img.into_raw() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fontdb::{Family, Query};
+
+    #[test]
+    fn standard_names_lead_to_installed_fonts() {
+        let mut fonts = fontdb::Database::new();
+        use_installed_fonts(&mut fonts); // no fonts at all
+        fonts.load_system_fonts();
+        fonts.set_sans_serif_family("Not installed");
+        fonts.set_serif_family("Not installed");
+        let found = |fonts: &fontdb::Database, f| fonts.query(&Query { families: &[f], ..Default::default() }).is_some();
+        assert!(!found(&fonts, Family::SansSerif));
+        use_installed_fonts(&mut fonts);
+        assert!(found(&fonts, Family::SansSerif) && found(&fonts, Family::Serif));
+    }
 }
