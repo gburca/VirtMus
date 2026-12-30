@@ -19,5 +19,11 @@ cp LICENSE.txt "$licenses" "$disk/VirtMus.app/Contents/Resources/"
 codesign --force --sign - "$disk/VirtMus.app"
 codesign --verify --strict "$disk/VirtMus.app"
 ln -s /Applications "$disk/Applications"
-hdiutil create -quiet -ov -volname VirtMus -srcfolder "$disk" -format UDZO "$output"
+# This fails now and then with "Resource busy", while macOS scans the new files for viruses.
+tries=5
+until hdiutil create -ov -volname VirtMus -srcfolder "$disk" -format UDZO "$output"; do
+    tries=$((tries - 1))
+    [ $tries -gt 0 ] || exit 1
+    sleep 10
+done
 rm -r "$disk"
