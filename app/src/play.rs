@@ -299,13 +299,11 @@ impl State {
             next = turn.or(next);
         }
         let left = next.and_then(|(time, _)| Some((time? - now) / NOTICE));
-        let way =
-            next.map_or(0.0, |(_, to)| strip.offset(to) - strip.offset(pos));
+        let way = next.and_then(|(_, to)| strip.mark(pos, to)).unwrap_or(0.0);
         let left = left.filter(|l| way > 0.0 && (0.0..=1.0).contains(l));
         let page = strip.pages.get(pos as usize);
         let length = page.map_or(0.0, |p| {
-            let vertical = live.mode == Mode::Vertical;
-            if vertical {
+            if matches!(live.mode, Mode::Vertical | Mode::Replace) {
                 p.h
             } else {
                 p.w

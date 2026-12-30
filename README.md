@@ -57,6 +57,8 @@ Select a playlist, song or page and press F5 (*Go Live*). A playlist plays all i
 
 The red lines separate pages. What is at the blue marks moves to the edge at the next turn.
 *Tools > Options* has the scroll amount and direction, and the orientation of the screen.
+When scrolling vertically by less than 100% on a portrait screen, the next page can also replace the current
+one in two steps. A torn edge shows where one page ends and the other starts.
 
 ### MIDI pedals and keys
 

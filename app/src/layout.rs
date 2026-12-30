@@ -17,9 +17,14 @@ pub enum Mode {
     Vertical,
     /// One whole page at a time, centred.
     Single,
+    /// The same, but the next page covers the current one from the top down,
+    /// in two steps. At 2.4 the top 40% are from the fourth page, and the
+    /// rest from the third.
+    Replace,
 }
 
 pub struct Strip {
+    mode: Mode,
     pub pages: Vec<Rect>,
     /// Where each page's part of the strip starts, and how long it is.
     slots: Vec<(f32, f32)>,
@@ -39,7 +44,10 @@ impl Strip {
         mode: Mode,
     ) -> Self {
         let vertical = mode == Mode::Vertical;
-        let window = if vertical { win_h } else { win_w };
+        let window = match mode {
+            Mode::Vertical | Mode::Replace => win_h,
+            Mode::Horizontal | Mode::Single => win_w,
+        };
         let (mut pages, mut slots, mut at) = (vec![], vec![], 0.0);
         for &(w, h) in sizes {
             let scale = if vertical {
@@ -69,6 +77,15 @@ impl Strip {
                     },
                     win_w,
                 ),
+                Mode::Replace => (
+                    Rect {
+                        x: (win_w - w) / 2.0,
+                        y,
+                        w,
+                        h,
+                    },
+                    win_h,
+                ),
             };
             pages.push(rect);
             slots.push((at, len));
@@ -78,6 +95,7 @@ impl Strip {
             (slots.len() - 1) as f32 + ((len - window) / len).max(0.0)
         });
         Self {
+            mode,
             pages,
             slots,
             window,
@@ -105,6 +123,9 @@ impl Strip {
     /// Stops are multiples of `step`, so turning back always lands where you
     /// came from.
     pub fn turn(&self, pos: f32, step: f32, forward: bool) -> Option<f32> {
+        if self.mode == Mode::Replace {
+            return self.turn_part(pos, step, forward);
+        }
         let step = self.safe_step(step);
         if forward {
             let next = ((pos / step + EPS).floor() + 1.0) * step;
@@ -113,6 +134,44 @@ impl Strip {
             let prev = ((pos / step - EPS).ceil() - 1.0) * step;
             (pos > EPS).then_some(prev.max(0.0))
         }
+    }
+
+    /// Every page comes in two parts: up to `step`, and the rest.
+    fn turn_part(&self, pos: f32, step: f32, forward: bool) -> Option<f32> {
+        let page = (pos + EPS).floor();
+        let part = pos - page;
+        if forward {
+            let next = page + if part < step - EPS { step } else { 1.0 };
+            (pos < self.end - EPS).then_some(next.min(self.end))
+        } else {
+            let prev = if part > step + EPS {
+                page + step
+            } else if part > EPS {
+                page
+            } else {
+                page - 1.0 + step
+            };
+            (pos > EPS).then_some(prev.max(0.0))
+        }
+    }
+
+    /// Where on the screen a turn takes hold: what is there now moves to the
+    /// edge, or the next page reaches down to there. `None` if nothing moves.
+    pub fn mark(&self, pos: f32, next: f32) -> Option<f32> {
+        if next <= pos + EPS {
+            return None;
+        }
+        if self.mode != Mode::Replace {
+            return Some(self.offset(next) - self.offset(pos));
+        }
+        let part = (next + EPS).fract() - EPS;
+        let (page, part) = if part < EPS {
+            (next + EPS, 1.0)
+        } else {
+            (next + 1.0, part)
+        };
+        let r = self.pages.get(page as usize)?;
+        Some(r.y + part * r.h)
     }
 
     pub fn clamp(&self, pos: f32) -> f32 {
@@ -156,6 +215,34 @@ mod tests {
             (s.turn(0.0, 1.0, true), s.turn(1.0, 1.0, true)),
             (Some(1.0), None)
         );
+    }
+
+    #[test]
+    fn replacing_a_page_takes_two_turns() {
+        let tall = (1000.0, 1600.0);
+        let s = Strip::new(&[LETTER; 3], tall, Mode::Replace);
+        let r = s.pages[2];
+        assert_eq!(r, s.pages[0]);
+        assert!((r.w - 1000.0).abs() < 0.01);
+        assert!((r.y * 2.0 + r.h - 1600.0).abs() < 0.01);
+        assert_eq!((s.visible(1.0), s.visible(1.3)), (1..2, 1..3));
+
+        let stops = [0.0, 0.3, 1.0, 1.3, 2.0];
+        for w in stops.windows(2) {
+            let next = s.turn(w[0], 0.3, true).unwrap();
+            let back = s.turn(w[1], 0.3, false).unwrap();
+            assert!((next - w[1]).abs() < 1e-3, "{next} after {}", w[0]);
+            assert!((back - w[0]).abs() < 1e-3, "{back} before {}", w[1]);
+            let part = if w[1].fract() > 0.1 { 0.3 } else { 1.0 };
+            let mark = s.mark(w[0], w[1]).unwrap();
+            assert!((mark - (r.y + part * r.h)).abs() < 1.0, "{mark}");
+        }
+        assert_eq!(s.turn(2.0, 0.3, true), None);
+        assert_eq!(s.turn(0.0, 0.3, false), None);
+        assert_eq!(s.mark(1.0, 1.0), None);
+        // A recording made with another amount.
+        assert_eq!(s.turn(0.5, 0.3, true), Some(1.0));
+        assert_eq!(s.turn(0.5, 0.3, false), Some(0.3));
     }
 
     #[test]

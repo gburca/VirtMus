@@ -28,6 +28,9 @@ pub struct Settings {
     /// How much of a page to scroll. 0 shows one page at a time.
     pub scroll_percent: i32,
     pub scroll_vertical: bool,
+    /// When scrolling vertically on a high screen, the next page covers the
+    /// current one instead.
+    pub scroll_replace: bool,
     /// Window layout: left, right (widths), left, right (shares of the
     /// height).
     pub layout: [f32; 4],
@@ -68,6 +71,7 @@ impl Default for Settings {
             rotation: 0,
             scroll_percent: 100,
             scroll_vertical: false,
+            scroll_replace: false,
             layout: [256.0, 256.0, 0.5, 0.5],
             open: [true; 5],
             brushes: [
@@ -153,6 +157,7 @@ impl Settings {
                     s.scroll_percent = num.unwrap_or(100).clamp(0, 100);
                 }
                 "scroll_vertical" => s.scroll_vertical = value == "true",
+                "scroll_replace" => s.scroll_replace = value == "true",
                 "layout" => {
                     for (to, v) in s
                         .layout
@@ -219,18 +224,19 @@ impl Settings {
         });
         format!(
             "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\n\
-             scroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\n\
-             brushes={}\nmidi_device={}\nmidi_channel={}\nmidi_forward={}\n\
-             midi_back={}\ncheck_updates={}\nupdate_url={}\n\
-             update_checked={}\nskip_version={}\nupload_stats={}\n\
-             stats_url={}\ninstall_id={}\napp_version={}\nprev_version={}\n\
-             launches={}\n",
+             scroll_percent={}\nscroll_vertical={}\nscroll_replace={}\n\
+             layout={}\nopen={}\nbrushes={}\nmidi_device={}\n\
+             midi_channel={}\nmidi_forward={}\nmidi_back={}\n\
+             check_updates={}\nupdate_url={}\nupdate_checked={}\n\
+             skip_version={}\nupload_stats={}\nstats_url={}\ninstall_id={}\n\
+             app_version={}\nprev_version={}\nlaunches={}\n",
             self.playlist_dir.display(),
             self.song_dir.display(),
             self.svg_editor.display(),
             self.rotation,
             self.scroll_percent,
             self.scroll_vertical,
+            self.scroll_replace,
             join(self.layout.iter().map(f32::to_string).collect()),
             join(self.open.iter().map(bool::to_string).collect()),
             join(brushes.collect()),
@@ -273,6 +279,7 @@ mod tests {
             rotation: 3,
             scroll_percent: 0,
             scroll_vertical: true,
+            scroll_replace: true,
             layout: [1.5, 2.0, 0.25, 0.75],
             open: [true, false, true, false, true],
             midi: midi::Options {

@@ -49,11 +49,6 @@ impl State {
             return;
         }
         let percent = self.settings.scroll_percent;
-        let mode = match (percent, self.settings.scroll_vertical) {
-            (0, _) => Mode::Single,
-            (_, true) => Mode::Vertical,
-            _ => Mode::Horizontal,
-        };
         let awake = keepawake::Builder::default()
             .display(true)
             .idle(true)
@@ -70,8 +65,6 @@ impl State {
         let ui = self.ui();
         let g = ui.global::<App>();
         g.set_pages(ModelRc::from(views.clone()));
-        g.set_live_vertical(mode == Mode::Vertical);
-        g.set_live_single(mode == Mode::Single);
         g.set_live_rotation(self.settings.rotation);
         g.set_live_message("Loading ...".into());
         g.set_turn_time(0);
@@ -87,8 +80,9 @@ impl State {
         self.live = Some(Live {
             set,
             sources: vec![],
-            strip: Strip::new(&[], (1.0, 1.0), mode),
-            mode,
+            // Decided when the pages are laid out.
+            strip: Strip::new(&[], (1.0, 1.0), Mode::Single),
+            mode: Mode::Single,
             step: if percent == 0 {
                 1.0
             } else {
@@ -179,6 +173,16 @@ impl State {
         ui.invoke_focus_tree();
     }
 
+    fn live_mode(&self, (width, height): (f32, f32)) -> Mode {
+        let s = &self.settings;
+        match s.scroll_percent {
+            0 => Mode::Single,
+            _ if !s.scroll_vertical => Mode::Horizontal,
+            1..=99 if s.scroll_replace && height > width => Mode::Replace,
+            _ => Mode::Vertical,
+        }
+    }
+
     /// Lay the strip out again, for a new window size. Keeps the position.
     pub fn live_layout(&mut self) {
         self.next_set += 1;
@@ -191,11 +195,16 @@ impl State {
         } else {
             (w, h)
         };
+        let mode = self.live_mode(window);
         let Some(live) = &mut self.live else { return };
         if live.sources.is_empty() {
             return;
         }
         live.set = self.next_set;
+        live.mode = mode;
+        g.set_live_vertical(matches!(mode, Mode::Vertical | Mode::Replace));
+        g.set_live_single(mode == Mode::Single);
+        g.set_live_replace(mode == Mode::Replace);
         let sizes: Vec<_> = live.sources.iter().map(|s| s.size()).collect();
         live.strip = Strip::new(&sizes, window, live.mode);
         live.pos = live.strip.clamp(live.pos);
@@ -259,10 +268,8 @@ impl State {
         self.queue.set_wanted(Purpose::Live, jobs);
 
         let mark = live.strip.turn(live.pos, live.step, true);
-        let mark = mark.map_or(-1.0, |next| {
-            live.strip.offset(next) - live.strip.offset(live.pos)
-        });
-        ui.global::<App>().set_mark(mark);
+        let mark = mark.and_then(|next| live.strip.mark(live.pos, next));
+        ui.global::<App>().set_mark(mark.unwrap_or(-1.0));
     }
 
     pub fn live_page_done(
@@ -366,6 +373,12 @@ impl Live {
             y: r.y,
             width: r.w,
             height: r.h,
+            // It starts to cover the page before it when that is reached.
+            start: if i == 0 {
+                -self.strip.offset(1.0)
+            } else {
+                self.strip.offset(i as f32 - 1.0)
+            },
             message: self.sources[i]
                 .file
                 .as_ref()

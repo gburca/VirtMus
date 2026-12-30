@@ -233,6 +233,24 @@ component Options inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
 
+        Rectangle {
+            width: 130px;
+        }
+
+        CheckBox {
+            text: "In portrait, replace the page instead of scrolling";
+            enabled: App.scroll-vertical;
+            checked <=> App.scroll-replace;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
         Label {
             width: 130px;
             text: "MIDI page turns";

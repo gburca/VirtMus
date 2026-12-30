@@ -35,6 +35,48 @@ component PageBox inherits Rectangle {
     }
 }
 
+// A page that covers the one before it from the top down, like a sheet of
+// paper torn off at the bottom.
+component Sheet inherits Rectangle {
+    in property <PageView> page;
+    // How much of it is there, from 0 to 1.
+    in property <float> part;
+    property <bool> whole: part > 0.999;
+    property <length> end: whole ? self.height
+        : page.y + part * page.height;
+    visible: part > 0.001;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: root.end;
+        background: black;
+        clip: true;
+
+        PageBox {
+            x: root.page.x;
+            y: root.page.y;
+            width: root.page.width;
+            height: root.page.height;
+            page: root.page;
+        }
+
+        if !root.whole: Rectangle {
+            background: #0000001a;
+        }
+    }
+
+    if !root.whole: Image {
+        x: root.page.x;
+        y: root.end - 5px;
+        width: root.page.width;
+        height: 24px;
+        source: @image-url("icons/tear.svg");
+        horizontal-tiling: repeat;
+    }
+}
+
 export component Live inherits Rectangle {
     // The mouse is in use: show the pointer and a way out that needs no
     // keyboard.
@@ -51,6 +93,9 @@ export component Live inherits Rectangle {
         easing: cubic-bezier(0, 0.8, 1, 0.8);
     }
     property <bool> vertical: App.live-vertical;
+    // Keep the mark for a whole page on the screen.
+    property <length> mark-y: App.live-replace
+        ? min(App.mark, turned.height - 3px) : App.mark;
     property <bool> on-side: App.live-rotation == 1 || App.live-rotation == 3;
 
     background: black;
@@ -64,7 +109,15 @@ export component Live inherits Rectangle {
         y: (root.height - self.height) / 2;
         transform-rotation: App.live-rotation * 90deg;
         clip: true;
-        for page in App.pages: PageBox {
+        for page in App.live-replace ? App.pages : []: Sheet {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            page: page;
+            part: (root.shown - page.start) / turned.height;
+        }
+        for page in App.live-replace ? [] : App.pages: PageBox {
             x: page.x - (root.vertical ? 0px : root.shown);
             y: page.y - (root.vertical ? root.shown : 0px);
             width: page.width;
@@ -75,14 +128,14 @@ export component Live inherits Rectangle {
         }
         if App.mark >= 0px && !App.live-single: Rectangle {
             x: root.vertical ? 0px : App.mark;
-            y: root.vertical ? App.mark : 0px;
+            y: root.vertical ? root.mark-y : 0px;
             width: root.vertical ? 15px : 3px;
             height: root.vertical ? 3px : 15px;
             background: blue;
         }
         if App.mark >= 0px && !App.live-single: Rectangle {
             x: root.vertical ? parent.width - 15px : App.mark;
-            y: root.vertical ? App.mark : parent.height - 15px;
+            y: root.vertical ? root.mark-y : parent.height - 15px;
             width: root.vertical ? 15px : 3px;
             height: root.vertical ? 3px : 15px;
             background: blue;

@@ -1326,6 +1326,7 @@ impl State {
         g.set_rotation(self.settings.rotation);
         g.set_scroll_percent(self.settings.scroll_percent);
         g.set_scroll_vertical(self.settings.scroll_vertical);
+        g.set_scroll_replace(self.settings.scroll_replace);
         g.set_upload_stats(
             Upload::ALL
                 .iter()
@@ -1396,6 +1397,7 @@ impl State {
             s.settings.rotation = g.get_rotation();
             s.settings.scroll_percent = g.get_scroll_percent();
             s.settings.scroll_vertical = g.get_scroll_vertical();
+            s.settings.scroll_replace = g.get_scroll_replace();
             g.set_scroll_amount(s.settings.scroll_percent);
             s.settings.check_updates = g.get_check_updates();
             s.settings.midi = s.midi.draft.clone();

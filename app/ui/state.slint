@@ -34,6 +34,8 @@ export struct PageView {
     y: length,
     width: length,
     height: length,
+    // The offset at which it starts to cover the page before it.
+    start: length,
     image: image,
     ready: bool,
     message: string,
@@ -237,6 +239,7 @@ export global App {
     in-out property <int> rotation;
     in-out property <int> scroll-percent: 100;
     in-out property <bool> scroll-vertical;
+    in-out property <bool> scroll-replace;
     // Turning pages with MIDI. The channel is 0 for any.
     in property <[string]> midi-devices;
     in-out property <int> midi-device;
@@ -272,6 +275,8 @@ export global App {
     in property <length> mark: -1px;
     // No separators or marks when pages are shown one at a time.
     in property <bool> live-single;
+    // The next page covers the current one, from the top down.
+    in property <bool> live-replace;
     in property <string> live-message;
     // What to do next, while the music waits.
     in property <string> live-hint;
