@@ -191,6 +191,7 @@ export component MainWindow inherits Window {
         Menu {
             title: "Help";
             MenuItem { title: "Help Contents"; activated => { App.command("help"); } }
+            MenuItem { title: "Check for New Version…"; activated => { App.command("update"); } }
             MenuItem { title: "About VirtMus"; role: MenuItemRole.about; activated => { App.command("about"); } }
         }
     }

@@ -12,6 +12,7 @@ mod repair;
 mod settings;
 mod stats;
 mod tree;
+mod update;
 mod usage;
 
 use settings::Settings;
@@ -585,6 +586,9 @@ fn run() -> Result<()> {
                 s.command("go-live");
             }
             s.usage_start();
+            if !s.temporary && !bench {
+                s.update_start();
+            }
             if bench {
                 *bench_started.borrow_mut() = Some(stats::start(&s.ui()));
             }

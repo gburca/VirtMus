@@ -96,6 +96,7 @@ impl State {
             }
             "inkscape" => self.browse("https://inkscape.org/"),
             "help" => self.browse("http://virtmus.com/"),
+            "update" => self.check_for_update(),
             "about" => {
                 self.show_dialog(Dialog::About, "About VirtMus", "", &["Close"], "");
                 self.answer = None;
@@ -165,7 +166,7 @@ impl State {
         }
     }
 
-    fn browse(&mut self, url: &str) {
+    pub fn browse(&mut self, url: &str) {
         if let Err(e) = open::that_detached(url) {
             self.message(&format!("Can't open {url}: {e}"));
         }
@@ -887,6 +888,7 @@ impl State {
         g.set_scroll_percent(self.settings.scroll_percent);
         g.set_scroll_vertical(self.settings.scroll_vertical);
         g.set_upload_stats(Upload::ALL.iter().position(|u| *u == self.settings.upload).unwrap_or(0) as i32);
+        g.set_check_updates(self.settings.check_updates);
         self.open_options();
     }
 
@@ -923,6 +925,7 @@ impl State {
             s.settings.scroll_percent = g.get_scroll_percent();
             s.settings.scroll_vertical = g.get_scroll_vertical();
             g.set_scroll_amount(s.settings.scroll_percent);
+            s.settings.check_updates = g.get_check_updates();
             s.set_upload(Upload::ALL.get(g.get_upload_stats() as usize).copied().unwrap_or_default());
             let dirs = |s: &crate::settings::Settings| (s.playlist_dir.clone(), s.song_dir.clone());
             if dirs(&old) == dirs(&s.settings) {

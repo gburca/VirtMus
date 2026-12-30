@@ -34,6 +34,15 @@ pub struct Settings {
     /// Pen, highlighter, line, rectangle, text.
     pub brushes: [ToolBrush; 5],
 
+    /// Look for new versions.
+    pub check_updates: bool,
+    /// Where to look for them, if not in the usual place.
+    pub update_url: String,
+    /// The day of the last look, counted from 1970.
+    pub update_checked: i32,
+    /// The user doesn't want to hear about this version.
+    pub skip_version: String,
+
     pub upload: Upload,
     /// Where to send the usage statistics, if not to the usual place.
     pub stats_url: String,
@@ -63,6 +72,10 @@ impl Default for Settings {
                 ToolBrush { rgb: YELLOW, opacity: 45.0, size: 6.0 },
                 ToolBrush { rgb: RED, opacity: 100.0, size: 22.0 },
             ],
+            check_updates: true,
+            update_url: String::new(),
+            update_checked: 0,
+            skip_version: String::new(),
             upload: Upload::Unknown,
             stats_url: String::new(),
             install_id: 0,
@@ -123,6 +136,10 @@ impl Settings {
                         }
                     }
                 }
+                "check_updates" => s.check_updates = value == "true",
+                "update_url" => s.update_url = value.into(),
+                "update_checked" => s.update_checked = num.unwrap_or(0),
+                "skip_version" => s.skip_version = value.into(),
                 "upload_stats" => s.upload = Upload::ALL.into_iter().find(|u| u.name() == value).unwrap_or_default(),
                 "stats_url" => s.stats_url = value.into(),
                 "install_id" => s.install_id = value.parse().unwrap_or(0),
@@ -143,6 +160,7 @@ impl Settings {
         });
         format!(
             "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\nscroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\nbrushes={}\n\
+             check_updates={}\nupdate_url={}\nupdate_checked={}\nskip_version={}\n\
              upload_stats={}\nstats_url={}\ninstall_id={}\napp_version={}\nprev_version={}\nlaunches={}\n",
             self.playlist_dir.display(),
             self.song_dir.display(),
@@ -153,6 +171,10 @@ impl Settings {
             join(self.layout.iter().map(f32::to_string).collect()),
             join(self.open.iter().map(bool::to_string).collect()),
             join(brushes.collect()),
+            self.check_updates,
+            self.update_url,
+            self.update_checked,
+            self.skip_version,
             self.upload.name(),
             self.stats_url,
             self.install_id,
@@ -184,6 +206,9 @@ mod tests {
             scroll_vertical: true,
             layout: [1.5, 2.0, 0.25, 0.75],
             open: [true, false, true, false, true],
+            check_updates: false,
+            update_checked: 20_000,
+            skip_version: "5.1".into(),
             upload: Upload::Maybe,
             install_id: i64::MAX,
             launches: 7,

@@ -97,6 +97,12 @@ files by name, and writes the size of a drawing into it where that is missing or
 what it found before changing anything, and puts the old files in the `backups` folder next to
 `settings.txt`. To go back, copy what is inside the backup's folder over the music folder.
 
+## New versions
+
+Once a day, when it starts, VirtMus asks GitHub for the number of the latest release, and says so if
+it's newer. It sends nothing but its own version number. *Help > Check for New Version* asks right
+away, and *Tools > Options* turns the daily check off.
+
 ## Usage statistics
 
 The second time VirtMus starts it asks whether it may send anonymous statistics.
