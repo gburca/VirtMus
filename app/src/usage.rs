@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use virtmus_core::engine::{PdfDoc, PdfEngine};
 use virtmus_core::workspace::Kind;
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = env!("VIRTMUS_VERSION");
 const URL: &str = "https://ebixio.com/VirtMus/AnalyticsUpload";
 /// Logs kept while they can't be uploaded.
 const KEEP: usize = 100;

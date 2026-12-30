@@ -1,6 +1,6 @@
 # Builds and tests VirtMus on every system, and makes the packages.
 #
-# Pushing a tag such as rel-5.0.0 also puts them in a draft release, for a person to check and publish.
+# Pushing a tag such as rel-5.0 also puts them in a draft release, for a person to check and publish.
 # Started by hand (Actions > Packages > Run workflow) it only makes the packages.
 name: Packages
 
@@ -25,10 +25,10 @@ jobs:
       - id: version
         name: Version, which has to match the tag
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          version=$(packaging/version.sh)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "rel-$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version"
+            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version, so it should be rel-$version"
             exit 1
           fi
       - name: Collect the licences of the libraries
@@ -63,7 +63,7 @@ jobs:
           /tmp/virtmus/VirtMus.app/Contents/MacOS/virtmus --help
           hdiutil detach -quiet /tmp/virtmus
       - uses: actions/upload-artifact@v7
-        with: { name: macos, path: "*.dmg", if-no-files-found: error }
+        with: { name: "${{ env.NAME }}", path: "*.dmg", if-no-files-found: error }
 
   windows:
     needs: prepare
@@ -100,7 +100,7 @@ jobs:
           if ($setup.ExitCode -or $help.ExitCode) { throw "setup $($setup.ExitCode), program $($help.ExitCode)" }
       - uses: actions/upload-artifact@v7
         with:
-          name: windows
+          name: ${{ env.NAME }}
           path: |
             VirtMus-*.exe
             VirtMus-*.zip
@@ -134,9 +134,10 @@ jobs:
       - name: Packages
         run: |
           strip target/release/virtmus
-          cargo deb --no-build --no-strip -p virtmus -o "$NAME.deb"
-          # RPM writes 5.0.0-alpha.1 as 5.0.0~alpha.1.
-          cargo generate-rpm -p app -o "$NAME.rpm" -s "version = \"$(echo "$VERSION" | tr - '~')\""
+          # Both write 5.0-alpha.1 as 5.0~alpha.1, which comes before 5.0.
+          linux_version=$(echo "$VERSION" | tr - '~')
+          cargo deb --no-build --no-strip -p virtmus -o "$NAME.deb" --deb-version "$linux_version-1"
+          cargo generate-rpm -p app -o "$NAME.rpm" -s "version = \"$linux_version\""
           mkdir VirtMus
           cp target/release/virtmus README.md LICENSE.txt target/THIRD-PARTY-LICENSES.html \
             packaging/linux/virtmus.desktop packaging/linux/virtmus.png VirtMus
@@ -153,7 +154,7 @@ jobs:
           [ $status = 124 ] || { echo "::error::VirtMus stopped with $status"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-${{ matrix.arch }}
+          name: ${{ env.NAME }}
           path: |
             VirtMus-*.deb
             VirtMus-*.rpm

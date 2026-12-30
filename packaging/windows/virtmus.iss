@@ -1,5 +1,5 @@
 ; Installer for Windows, made with Inno Setup:
-;   iscc /DVersion=5.0.0 /DFiles=C:\folder\with\program /O. /FVirtMus-setup virtmus.iss
+;   iscc /DVersion=5.0 /DFiles=C:\folder\with\program /O. /FVirtMus-setup virtmus.iss
 [Setup]
 AppId={{7B0F3C52-5E0B-4B7C-9C1B-0D5C3E6B8A41}
 AppName=VirtMus

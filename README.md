@@ -16,10 +16,30 @@ Get the package for your system from <https://github.com/gburca/VirtMus/releases
 | Fedora, openSUSE | `.rpm` |
 | other Linux systems | `.tar.gz` |
 
-The packages aren't signed, so macOS and Windows ask before they start VirtMus the first time. The
-release page says what to click.
+**Windows** may show "Windows protected your PC". Click *More info*, then *Run anyway*.
 
-Then choose the folders with your playlists and songs in *File > Open Music Folder*. If you have used
+### macOS: how to open VirtMus the first time
+
+macOS blocks VirtMus the first time, because it doesn't come from a registered Apple developer. You only
+have to allow it once for each version:
+
+1. Open the `.dmg` and drag VirtMus to *Applications*.
+2. Open VirtMus. macOS says that it can't check it: click **Done**, not *Move to Trash*.
+3. Open **System Settings > Privacy & Security** and scroll down to *Security*.
+4. Next to the message about VirtMus, click **Open Anyway**, and confirm with your password.
+
+The button is there for about an hour after step 2. If it's gone, open VirtMus again. On macOS 14 or older
+you can also hold Control while clicking VirtMus in *Applications*, and choose *Open* twice.
+
+If you prefer the Terminal, this does the same as steps 2 to 4:
+
+    xattr -dr com.apple.quarantine /Applications/VirtMus.app
+
+Only do this for a copy from <https://github.com/gburca/VirtMus/releases>.
+
+### First steps
+
+Choose the folders with your playlists and songs in *File > Open Music Folder*. If you have used
 VirtMus 4 or older, see [Coming from the Java version](#coming-from-the-java-version).
 
 ## Performing
@@ -118,15 +138,16 @@ saving, without writing anything:
 
 ## Making a release
 
-1. Set `version` in `Cargo.toml`, run `cargo build`, and commit both `Cargo.toml` and `Cargo.lock`.
+1. Set `version` in `Cargo.toml`, with a third number that is always 0 (`5.1.0` for 5.1). Run
+   `cargo build`, and commit both `Cargo.toml` and `Cargo.lock`.
 2. Edit `packaging/release-notes.md`.
 3. Tag the commit with `rel-` and the version, and push both to GitHub:
 
-        git tag rel-5.0.0
-        git push github master rel-5.0.0
+        git tag rel-5.1
+        git push gh master rel-5.1
 
 GitHub then builds and tests everything (`.github/workflows/release.yml`) and makes a draft release.
-Check it on the releases page and publish it there. A version with a `-`, such as `5.0.0-beta.1`, is
+Check it on the releases page and publish it there. A version with a `-`, such as `5.1-beta.1`, is
 marked as a pre-release.
 
 ## Not tried yet

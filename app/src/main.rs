@@ -509,7 +509,7 @@ fn run() -> Result<()> {
     });
 
     let g = ui.global::<App>();
-    g.set_version(env!("CARGO_PKG_VERSION").into());
+    g.set_version(env!("VIRTMUS_VERSION").into());
     g.set_scroll_amount(settings.scroll_percent);
     let [left, right, left_split, right_split] = settings.layout;
     ui.set_left_width(left);
