@@ -196,7 +196,11 @@ impl State {
         let Some(live) = &self.live else { return };
         let window = live.window.window();
         let size = window.size().to_logical(window.scale_factor());
-        let (w, h) = (size.width.max(1.0), size.height.max(1.0));
+        let (w, h) = (size.width, size.height);
+        // The window doesn't exist yet. This is called again when it does.
+        if w < 1.0 || h < 1.0 {
+            return;
+        }
         let space = if self.settings.rotation % 2 == 1 {
             (h, w)
         } else {
