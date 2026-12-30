@@ -161,6 +161,7 @@ pub struct State {
     anchor: Option<Node>,
     clipboard: commands::Clipboard,
     drag: Option<commands::Drag>,
+    search: Option<tree::Search>,
     properties: Vec<commands::Field>,
     typed: Option<(Node, commands::Field, String)>,
 
@@ -196,6 +197,7 @@ impl State {
         (self.current, self.anchor, self.typed, self.drag) = (None, None, None, None);
         self.clipboard = Default::default();
         self.ws = Workspace::default();
+        self.end_search();
         self.forget_pages();
         self.status("Re-loading all PlayLists");
         self.refresh();
@@ -416,9 +418,10 @@ fn connect(ui: &MainWindow) {
     g.on_tree_click(|t, row, toggle, range| with_state(|s| s.tree_click(t, row, toggle, range)));
     g.on_tree_expand(|t, row| with_state(|s| s.tree_expand(t, row)));
     g.on_tree_double_click(|t, row| with_state(|s| s.tree_expand(t, row)));
-    g.on_tree_key(|t, key| {
+    g.on_end_search(|| with_state(|s| s.end_search()));
+    g.on_tree_key(|t, key, typing| {
         let mut used = false;
-        with_state(|s| used = s.tree_key(t, &key));
+        with_state(|s| used = s.tree_key(t, &key, typing));
         used
     });
     g.on_tree_drag(|position, copy| with_state(|s| s.tree_drag(position, copy)));
@@ -543,6 +546,7 @@ fn run() -> Result<()> {
         anchor: None,
         clipboard: Default::default(),
         drag: None,
+        search: None,
         properties: vec![],
         typed: None,
         shown: Default::default(),

@@ -42,6 +42,8 @@ Only do this for a copy from <https://github.com/gburca/VirtMus/releases>.
 Choose the folders with your playlists and songs in *File > Open Music Folder*. If you have used
 VirtMus 4 or older, see [Coming from the Java version](#coming-from-the-java-version).
 
+Type a name in the playlists or tags to jump to it. Up and Down go to other matches, Esc ends the search.
+
 ## Performing
 
 Select a playlist, song or page and press F5 (*Go Live*). A playlist plays all its songs as one strip.

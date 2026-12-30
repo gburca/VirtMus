@@ -149,6 +149,40 @@ impl Tree {
     }
 }
 
+/// Text typed in a tree, to jump to an item by its name.
+pub struct Search {
+    pub tree: usize,
+    pub text: String,
+    /// The row to look from.
+    pub from: usize,
+}
+
+/// The row that `text` leads to. Names that start with it go first, then those that contain it.
+pub fn find<'a>(names: impl Iterator<Item = &'a str>, text: &str, from: usize) -> Option<usize> {
+    let text = text.to_lowercase();
+    let mut best = None;
+    for (i, name) in names.enumerate() {
+        let name = name.to_lowercase();
+        if name.contains(&text) {
+            // After the last row it goes on at the top.
+            let rank = (!name.starts_with(&text), i < from, i);
+            best = Some(best.map_or(rank, |b: (bool, bool, usize)| b.min(rank)));
+        }
+    }
+    best.map(|b| b.2)
+}
+
+/// The next row that contains `text`, or the one before.
+pub fn find_next<'a>(names: impl Iterator<Item = &'a str>, text: &str, from: usize, forward: bool) -> Option<usize> {
+    let text = text.to_lowercase();
+    let hits: Vec<_> = names.enumerate().filter(|(_, n)| n.to_lowercase().contains(&text)).map(|(i, _)| i).collect();
+    if forward {
+        hits.iter().find(|i| **i > from).or(hits.first()).copied()
+    } else {
+        hits.iter().rfind(|i| **i < from).or(hits.last()).copied()
+    }
+}
+
 struct Builder<'a> {
     c: &'a Context<'a>,
     expanded: &'a HashSet<Node>,
@@ -207,5 +241,21 @@ impl Builder<'_> {
                 self.add(node, depth + 1, p.display_name(), &c.icons.song, false, |r| r.changed = p.dirty);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn songs_are_found_by_name() {
+        let names = ["All Songs", "Air (Bach)", "Bourrée", "Țuștă", "Bach: Minuet", "Largo"];
+        let get = |text, from| find(names.into_iter(), text, from);
+        assert_eq!((get("b", 0), get("ba", 0), get("BACH", 0)), (Some(2), Some(4), Some(4)));
+        assert_eq!((get("b", 3), get("b", 5)), (Some(4), Some(2)), "it goes on at the top");
+        assert_eq!((get("minuet", 0), get("țuș", 0), get("x", 0)), (Some(4), Some(3), None));
+        let next = |from, forward| find_next(names.into_iter(), "bach", from, forward);
+        assert_eq!((next(4, true), next(1, true), next(4, false), next(1, false)), (Some(1), Some(4), Some(1), Some(4)));
     }
 }

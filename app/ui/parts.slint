@@ -168,8 +168,9 @@ export component Tree inherits FocusScope {
             App.command(e.text == "c" ? "copy" : e.text == "x" ? "cut" : "paste");
             return accept;
         }
-        App.tree-key(root.index, e.text) ? accept : reject
+        App.tree-key(root.index, e.text, !e.modifiers.control && !e.modifiers.meta) ? accept : reject
     }
+    changed has-focus => { if !self.has-focus && App.search-tree == root.index { App.end-search(); } }
 
     menu := ContextMenuArea {
         // Shown by hand, once the row under the mouse has been selected.
@@ -267,6 +268,24 @@ export component Tree inherits FocusScope {
                     }
                 }
             }
+        }
+    }
+
+    if App.search-tree == root.index: Rectangle {
+        x: max(0px, parent.width - self.width - 14px);
+        y: 2px;
+        width: min(parent.width, max(120px, box.preferred-width));
+        height: 24px;
+        background: App.search-found ? white : #ffd6d6;
+        border-width: 1px;
+        border-color: Theme.border;
+        clip: true;
+        box := HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: 5px;
+            Text { text: "Quick Search:"; color: Theme.dim; font-size: Theme.font-size; vertical-alignment: center; }
+            Text { text: App.search; color: Theme.text; font-size: Theme.font-size; vertical-alignment: center; horizontal-stretch: 1; }
         }
     }
 }

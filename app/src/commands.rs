@@ -2,7 +2,7 @@
 
 use crate::{
     files::Pick,
-    tree::{Node, Parent},
+    tree::{find, find_next, Node, Parent, Search},
     usage::Upload,
     App, Can, Dialog, NodeKind, Property, State,
 };
@@ -299,6 +299,7 @@ impl State {
     // ---- Trees
 
     pub fn tree_press(&mut self, tree: i32, row: i32, right: bool, toggle: bool, range: bool) {
+        self.end_search();
         let tree = tree as usize;
         let node = self.trees[tree].nodes.get(row as usize).cloned();
         let Some(node) = node else {
@@ -365,9 +366,12 @@ impl State {
         }
     }
 
-    pub fn tree_key(&mut self, tree: i32, key: &str) -> bool {
+    pub fn tree_key(&mut self, tree: i32, key: &str, typing: bool) -> bool {
         use slint::platform::Key;
         let index = tree as usize;
+        if typing && self.search_key(index, key) {
+            return true;
+        }
         let is = |k: Key| key == slint::SharedString::from(k).as_str();
         let current = self.current.clone().filter(|_| self.tree == index);
         let row = current.as_ref().and_then(|n| self.trees[index].position(n));
@@ -406,6 +410,65 @@ impl State {
             self.reveal_current();
         }
         true
+    }
+
+    /// Typing a name jumps to it. Returns whether the key was used for that.
+    fn search_key(&mut self, tree: usize, key: &str) -> bool {
+        use slint::platform::Key;
+        let is = |k: Key| key == slint::SharedString::from(k).as_str();
+        // Slint has control characters and private ones for keys that don't write anything.
+        let writes = !key.is_empty() && !key.chars().any(|c| c.is_control() || ('\u{e000}'..='\u{f8ff}').contains(&c));
+        let row = self.current.as_ref().filter(|_| self.tree == tree).and_then(|n| self.trees[tree].position(n));
+        let Some(mut search) = self.search.take().filter(|s| s.tree == tree) else {
+            if !writes || key == " " {
+                return false;
+            }
+            self.search = Some(Search { tree, text: String::new(), from: row.unwrap_or(0) });
+            return self.search_key(tree, key);
+        };
+        let step = is(Key::DownArrow) || is(Key::UpArrow);
+        if writes {
+            search.text += key;
+        } else if is(Key::Backspace) {
+            search.text.pop();
+        } else if !step {
+            if [Key::Shift, Key::ShiftR, Key::CapsLock, Key::Alt, Key::AltGr].into_iter().any(is) {
+                self.search = Some(search);
+                return false;
+            }
+            self.end_search();
+            // Other keys do what they always do.
+            return is(Key::Escape) || is(Key::Return);
+        }
+        if search.text.is_empty() {
+            self.end_search();
+            return true;
+        }
+        let rows: Vec<_> = slint::Model::iter(&*self.trees[tree].rows).map(|r| r.name).collect();
+        let names = rows.iter().map(|n| n.as_str());
+        let found = if step {
+            let found = find_next(names, &search.text, row.unwrap_or(0), is(Key::DownArrow));
+            search.from = found.unwrap_or(search.from);
+            found
+        } else {
+            find(names, &search.text, search.from)
+        };
+        let ui = self.ui();
+        let g = ui.global::<App>();
+        g.set_search(search.text.as_str().into());
+        g.set_search_tree(tree as i32);
+        g.set_search_found(found.is_some());
+        self.search = Some(search);
+        if let Some(node) = found.filter(|f| Some(*f) != row).and_then(|f| self.trees[tree].nodes.get(f).cloned()) {
+            self.pick_row(tree, node, false, false);
+            self.reveal_current();
+        }
+        true
+    }
+
+    pub fn end_search(&mut self) {
+        self.search = None;
+        self.ui().global::<App>().set_search_tree(-1);
     }
 
     // ---- Dragging in the playlists

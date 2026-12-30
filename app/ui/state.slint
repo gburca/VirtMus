@@ -93,7 +93,13 @@ export global App {
     callback tree-click(tree: int, row: int, toggle: bool, range: bool);
     callback tree-expand(tree: int, row: int);
     callback tree-double-click(tree: int, row: int);
-    callback tree-key(tree: int, key: string) -> bool;
+    // `typing`: the key isn't meant as a shortcut.
+    callback tree-key(tree: int, key: string, typing: bool) -> bool;
+    // What was typed to find an item, in which tree (-1: none), and whether there is one.
+    in property <string> search;
+    in property <int> search-tree: -1;
+    in property <bool> search-found;
+    callback end-search();
     // Dragging within the playlists. `position` counts rows: 2.5 is the middle of the third.
     callback tree-drag(position: float, copy: bool);
     callback tree-drop();
