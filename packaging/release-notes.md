@@ -39,9 +39,17 @@ Only do this for a copy from <https://github.com/gburca/VirtMus/releases>.
 
 Windows may show "Windows protected your PC". Click *More info*, then *Run anyway*.
 
+## New versions
+
+VirtMus looks for a new version on GitHub once a day and tells you when there is one. You can turn that off
+in *Tools > Options*, or look right away with *Help > Check for New Version*.
+
 ## Coming from VirtMus 4
 
 Version 5 is rewritten from scratch and opens the songs and playlists of the older Java versions. Make a
 copy of your music folder first, then choose the folder in *File > Open Music Folder* and run
 *Tools > Repair Library*. The
 [readme](https://github.com/gburca/VirtMus#coming-from-the-java-version) has the details.
+
+As before, type a name in the playlists to find a song. The
+[change log](https://github.com/gburca/VirtMus/wiki/ChangeLog) lists what is new, and what is missing.
