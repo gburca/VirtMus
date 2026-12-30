@@ -3,9 +3,9 @@ resolver = "2"
 members = ["core", "app"]
 
 [workspace.package]
-# Cargo wants three numbers. The last one stays 0 and isn't shown: 5.0.0 is
-# VirtMus 5.0.
-version = "5.0.0"
+# Cargo wants three numbers. The last one stays 0 and isn't shown: 5.1.0 is
+# VirtMus 5.1.
+version = "5.1.0"
 edition = "2021"
 rust-version = "1.95"
 license = "GPL-2.0-or-later"

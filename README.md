@@ -210,16 +210,16 @@ saving, without writing anything:
 
 ## Making a release
 
-1. Set `version` in `Cargo.toml`, with a third number that is always 0 (`5.1.0` for 5.1). Run
+1. Set `version` in `Cargo.toml`, with a third number that is always 0 (`5.2.0` for 5.2). Run
    `cargo build`, and commit both `Cargo.toml` and `Cargo.lock`.
 2. Edit `packaging/release-notes.md`.
 3. Tag the commit with `rel-` and the version, and push both to GitHub:
 
-        git tag rel-5.1
-        git push gh master rel-5.1
+        git tag rel-5.2
+        git push gh master rel-5.2
 
 GitHub then builds and tests everything (`.github/workflows/release.yml`) and makes a draft release.
-Check it on the releases page and publish it there. A version with a `-`, such as `5.1-beta.1`, is
+Check it on the releases page and publish it there. A version with a `-`, such as `5.2-beta.1`, is
 marked as a pre-release.
 
 ## Not tried yet

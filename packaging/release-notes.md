@@ -1,5 +1,21 @@
 VirtMus shows sheet music and turns the pages.
 
+New in version 5.1:
+
+- **Play along:** a song can have a recording, which turns the pages as it plays. VirtMus notes when you turn
+  them the first time.
+- **MIDI:** the pedals, keys and buttons of a MIDI instrument can turn the pages.
+- **Another display:** the music has a window of its own, which can be on another display, such as a TV
+  connected to a laptop.
+- **Portrait displays:** the next page can replace the current one in two steps, so you can look ahead without
+  scrolling.
+- **Chords:** texts on a page can have raised and lowered parts, such as G⁷.
+- **Sample music:** nine piano pieces to try VirtMus with, offered on the first start and in
+  *Help > Add Sample Music*.
+
+VirtMus 5.0 doesn't know about recordings. If you save a song with it, the recording and its page turns are
+lost, so update all your computers.
+
 So far it has been used mostly on macOS. The Windows and Linux packages pass automatic tests, but have had
 little real use, so please [report](https://github.com/gburca/VirtMus/issues) what doesn't work.
 
