@@ -118,6 +118,9 @@ impl Node {
 pub struct Icons {
     list: Image,
     song: Image,
+    /// With a recording to play along with.
+    song_track: Image,
+    page: Image,
     tag: Image,
 }
 
@@ -126,6 +129,8 @@ impl Icons {
         Self {
             list: app.get_icon_list(),
             song: app.get_icon_song(),
+            song_track: app.get_icon_song_track(),
+            page: app.get_icon_page(),
             tag: app.get_icon_tag(),
         }
     }
@@ -350,7 +355,11 @@ impl Builder<'_> {
             node,
             depth,
             song.display_name(),
-            &c.icons.song,
+            if song.track.is_some() {
+                &c.icons.song_track
+            } else {
+                &c.icons.song
+            },
             !song.pages.is_empty(),
             |r| r.changed = dirty,
         ) {
@@ -364,7 +373,7 @@ impl Builder<'_> {
                     node,
                     depth + 1,
                     p.display_name(),
-                    &c.icons.song,
+                    &c.icons.page,
                     false,
                     |r| r.changed = p.dirty,
                 );

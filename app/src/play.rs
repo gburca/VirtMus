@@ -363,6 +363,17 @@ impl State {
         );
     }
 
+    /// Change one time in the Properties window.
+    pub fn set_turn(&mut self, song: SongId, page: f32, time: &str) {
+        let Some(mut track) = self.ws.song(song).track.clone() else {
+            return;
+        };
+        match track.set_time(page, time) {
+            Ok(()) => self.set_turns(song, track.turns),
+            Err(e) => self.message(&e),
+        }
+    }
+
     fn set_turns(&mut self, song: SongId, turns: Vec<Turn>) {
         self.ws.edit_song(song, |s| {
             if let Some(track) = &mut s.track {

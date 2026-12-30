@@ -55,6 +55,37 @@ impl Track {
             .map_or(0.0, |t| t.time)
     }
 
+    /// The places on a page that the music turns to, and when. The start of
+    /// the page is always among them, except on the first page.
+    pub fn times_of(&self, page: usize) -> Vec<(f32, Option<f32>)> {
+        let start = page as f32;
+        let turns = self.turns.iter().map(|t| (t.page, Some(t.time)));
+        let mut times: Vec<_> = turns
+            .filter(|(p, _)| (start..start + 1.0).contains(p))
+            .collect();
+        if page > 0 && times.iter().all(|(p, _)| *p != start) {
+            times.insert(0, (start, None));
+        }
+        times
+    }
+
+    /// Set when a page turns, as someone typed it. Nothing means that it
+    /// doesn't.
+    pub fn set_time(&mut self, page: f32, time: &str) -> Result<()> {
+        let mut turns = self.turns.clone();
+        turns.retain(|t| t.page != page);
+        if !time.trim().is_empty() {
+            let time = seconds(time.trim()).filter(|t| t.is_finite());
+            let time = time.ok_or("The time should be like 1:23.4")?;
+            turns.push(Turn {
+                time: rounded(time),
+                page,
+            });
+        }
+        self.turns = in_order(turns)?;
+        Ok(())
+    }
+
     pub(crate) fn read(song: Node) -> Option<Self> {
         let node = song.children().find(|n| n.has_tag_name("Track"))?;
         let file = node.children().find(|n| n.has_tag_name("sourceFile"))?;
@@ -102,14 +133,36 @@ impl Turn {
         })
     }
 
-    /// The page as it's written.
     fn number(self) -> f32 {
-        ((self.page + 1.0) * 1000.0).round() / 1000.0
+        number_of(self.page)
     }
+}
+
+/// The page as it's written: from 1, and not too precise.
+pub fn number_of(page: f32) -> f32 {
+    ((page + 1.0) * 1000.0).round() / 1000.0
 }
 
 fn sort(turns: &mut [Turn]) {
     turns.sort_by(|a, b| a.time.total_cmp(&b.time));
+}
+
+/// Sort the turns, and make sure that the music only goes forward.
+fn in_order(mut turns: Vec<Turn>) -> Result<Vec<Turn>> {
+    sort(&mut turns);
+    for pair in turns.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if a.time >= b.time || a.page >= b.page {
+            return Err(format!(
+                "Page {} at {} and page {} at {} are not in order.",
+                a.number(),
+                clock(a.time),
+                b.number(),
+                clock(b.time)
+            ));
+        }
+    }
+    Ok(turns)
 }
 
 /// A tenth of a second is close enough, and easier to edit.
@@ -153,8 +206,7 @@ pub fn from_text(text: &str, pages: usize) -> Result<Vec<Turn>> {
         }
         turns.push(turn);
     }
-    sort(&mut turns);
-    Ok(turns)
+    in_order(turns)
 }
 
 fn number(text: &str) -> Option<f32> {
@@ -233,6 +285,23 @@ mod tests {
     }
 
     #[test]
+    fn pages_have_times() {
+        let mut t = track(&[turn(10.0, 1.0), turn(20.0, 1.5)]);
+        assert_eq!(t.times_of(0), []);
+        assert_eq!(t.times_of(1), [(1.0, Some(10.0)), (1.5, Some(20.0))]);
+        assert_eq!(t.times_of(2), [(2.0, None)]);
+        t.set_time(2.0, " 0:30.24 ").unwrap();
+        t.set_time(1.0, "12").unwrap();
+        t.set_time(1.5, "").unwrap();
+        let turns = [turn(12.0, 1.0), turn(30.2, 2.0)];
+        assert_eq!(t.turns, turns);
+        for bad in ["40", "30.2", "soon", "inf"] {
+            assert!(t.set_time(1.0, bad).is_err(), "{bad}");
+        }
+        assert_eq!(t.turns, turns, "mistakes change nothing");
+    }
+
+    #[test]
     fn records_turns() {
         let mut r = Recorder::default();
         r.turn(5.04, 1.0);
@@ -273,6 +342,8 @@ mod tests {
             let e = from_text(&format!("0:01 1\n{bad}"), 4).unwrap_err();
             assert!(e.starts_with("Line 2"), "{bad}: {e}");
         }
+        // Music doesn't go back.
+        assert!(from_text("0:05 3\n0:09 2", 4).is_err());
         assert!(from_text("5 4.9", 4).is_ok() && from_text("5 5", 4).is_err());
     }
 }

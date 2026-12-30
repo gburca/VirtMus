@@ -11,6 +11,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use std::path::{Path, PathBuf};
 use virtmus_core::{
     model::{self, Page},
+    track::{clock, number_of},
     workspace::{Entry, Item, Kind, ListId, SongId},
 };
 
@@ -43,6 +44,8 @@ pub enum Field {
     Name,
     Tags,
     Notes,
+    /// When the music turns to this place in the song.
+    Turn(f32),
     Fixed,
 }
 
@@ -1145,7 +1148,7 @@ impl State {
                     Field::Name => l.name = text,
                     Field::Tags => l.tags = text,
                     Field::Notes => l.notes = text,
-                    Field::Fixed => {}
+                    Field::Turn(_) | Field::Fixed => {}
                 });
             }
             Node::Song { song, .. } => {
@@ -1153,8 +1156,13 @@ impl State {
                     Field::Name => s.name = text,
                     Field::Tags => s.tags = text,
                     Field::Notes => s.notes = text,
-                    Field::Fixed => {}
+                    Field::Turn(_) | Field::Fixed => {}
                 });
+            }
+            Node::Page { song, .. } if matches!(field, Field::Turn(_)) => {
+                if let Field::Turn(page) = field {
+                    self.set_turn(*song, page, &text.unwrap_or_default());
+                }
             }
             Node::Page { song, uid, .. } => {
                 self.ws.edit_page(*song, *uid, |p| p.name = text);
@@ -1183,6 +1191,7 @@ impl State {
 
     pub fn refresh_properties(&mut self) {
         const TAGS: &str = "Space or comma separated list of tags";
+        const TURN: &str = "When the music turns to this page, like 1:23.4";
         let mut rows: Vec<(Field, Property)> = vec![];
         let mut add = |field, label: &str, value: String, hint: &str| {
             let editable = field != Field::Fixed;
@@ -1280,6 +1289,17 @@ impl State {
                             (p.page_num + 1).to_string(),
                             "",
                         );
+                    }
+                    let track = self.ws.song(*song).track.as_ref();
+                    for turn in track.map_or(vec![], |t| t.times_of(i)) {
+                        let (page, time) = turn;
+                        let label = if page == i as f32 {
+                            "Turn Time".into()
+                        } else {
+                            format!("Turn Time at {}", number_of(page))
+                        };
+                        let time = time.map(clock).unwrap_or_default();
+                        add(Field::Turn(page), &label, time, TURN);
                     }
                 }
             }

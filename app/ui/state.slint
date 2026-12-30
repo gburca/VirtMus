@@ -104,6 +104,9 @@ export global App {
     // For the rows the trees are made of.
     out property <image> icon-list: @image-url("icons/node-playlist.png");
     out property <image> icon-song: @image-url("icons/node-song.png");
+    out property <image> icon-song-track:
+        @image-url("icons/node-song-track.png");
+    out property <image> icon-page: @image-url("icons/node-page.png");
     out property <image> icon-tag: @image-url("icons/node-tag.png");
 
     in property <Can> can;
@@ -114,6 +117,13 @@ export global App {
     in property <[TreeRow]> playlist-rows;
     in property <[TreeRow]> tag-rows;
     in property <NodeKind> node;
+    // The icon of that item.
+    out property <image> node-icon: root.node == NodeKind.page
+        ? root.icon-page
+        : root.node == NodeKind.tag ? root.icon-tag
+        : root.node == NodeKind.default-list || root.node == NodeKind.all-songs
+        || root.node == NodeKind.playlist ? root.icon-list
+        : root.can.track ? root.icon-song-track : root.icon-song;
     // `right`: the right button. `add` and `to`: with Ctrl and with Shift.
     callback tree-press(tree: int, row: int, right: bool, add: bool, to: bool);
     callback tree-click(tree: int, row: int, toggle: bool, range: bool);

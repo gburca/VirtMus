@@ -68,6 +68,8 @@ A song can have a recording that plays while you perform and turns the pages for
    turn the pages as usual while it plays. At the end, or after Esc, VirtMus asks whether to keep the turns.
 3. Save the song.
 
+Songs with a recording have a blue icon.
+
 Then select the song and press F6 (*View > Play Along*). The pedal or any key starts the music, and from
 then on pauses it and continues. During the last 4 seconds before a turn, a bar at the bottom blue mark
 gets shorter. 1, Home and F5 go back to the start of the song. If a page was selected, the music starts there.
@@ -75,7 +77,8 @@ gets shorter. 1, Home and F5 go back to the start of the song. If a page was sel
 A playlist plays its songs one after the other. Pages are turned by hand in songs without a recording or
 without recorded turns. After a song without a recording, the next one waits for the pedal.
 
-*Song > Edit Page Turns* shows the turns as lines with a time and a page, such as `1:23.4   3.5` for
+To correct a time, select the page and change its *Turn Time* in the Properties window. Empty it to remove
+the turn. *Song > Edit Page Turns* shows all turns of a song as lines with a time and a page, such as `1:23.4   3.5` for
 halfway through page 3. Turns made within a second of each other are recorded as one, and
 turning back undoes a turn. Music only goes forward: for a repeat, clone the pages. Record the turns
 again after adding, removing or moving pages. VirtMus 5.0 doesn't know about recordings: a song saved

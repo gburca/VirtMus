@@ -774,7 +774,7 @@ export component MainWindow inherits Window {
                     height: space.height - self.y;
                     visible: root.show-properties;
                     title: "Properties";
-                    icon: @image-url("icons/node-song.png");
+                    icon: App.node-icon;
                     close => { root.show-properties = false; }
 
                     Properties { }
