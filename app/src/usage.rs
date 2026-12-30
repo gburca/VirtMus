@@ -33,6 +33,8 @@ pages there are, how often each command and drawing tool is used, and a random n
 installation. They don't contain any names, files or music. You can change your answer in Tools > \
 Options.
 
+If you accept, you will also be notified when new versions of VirtMus are released.
+
 Will you help us improve VirtMus by participating?";
 
 /// The answer to whether statistics may be uploaded.
@@ -156,11 +158,16 @@ impl State {
             self.ask("VirtMus Usage Statistics", QUESTION, "question", &["Yes", "Maybe Later", "Never"], |s, answer| {
                 match answer {
                     0 => {
+                        s.settings.check_updates = true;
                         s.set_upload(Upload::Yes);
                         s.announce_start();
                     }
                     1 => s.set_upload(Upload::Maybe),
-                    2 => s.set_upload(Upload::No),
+                    // As in version 4, that also means no questions about new versions.
+                    2 => {
+                        s.settings.check_updates = false;
+                        s.set_upload(Upload::No);
+                    }
                     _ => return,
                 }
                 s.save_settings();

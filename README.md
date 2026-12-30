@@ -101,7 +101,8 @@ what it found before changing anything, and puts the old files in the `backups` 
 
 Once a day, when it starts, VirtMus asks GitHub for the number of the latest release, and says so if
 it's newer. It sends nothing but its own version number. *Help > Check for New Version* asks right
-away, and *Tools > Options* turns the daily check off.
+away, and *Tools > Options* turns the daily check on or off. Answering *Never* to the question about
+statistics turns it off too, and *Yes* turns it on.
 
 ## Usage statistics
 
