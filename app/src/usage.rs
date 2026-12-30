@@ -1,7 +1,8 @@
 //! Anonymous usage statistics, uploaded only if the user agrees.
 //!
-//! Each run leaves one compressed log. The next run sends the logs of earlier ones. Logs and upload
-//! have the format the server knows from VirtMus 4: `java.util.logging` XML.
+//! As in VirtMus 4, every start is sent right away, with what's left of earlier runs. What happens
+//! after that is kept in a compressed log for the next start. Logs and uploads have the format the
+//! server knows from VirtMus 4: `java.util.logging` XML.
 
 use crate::{settings, with_state, State};
 use flate2::{write::GzEncoder, Compression};
@@ -18,6 +19,8 @@ use virtmus_core::workspace::Kind;
 
 const VERSION: &str = env!("VIRTMUS_VERSION");
 const URL: &str = "https://ebixio.com/VirtMus/AnalyticsUpload";
+/// Where every start is announced, next to `URL`.
+const STARTS: &str = "CheckVersion";
 /// Logs kept while they can't be uploaded.
 const KEEP: usize = 100;
 
@@ -74,6 +77,7 @@ struct Record {
 #[derive(Default)]
 pub struct Usage {
     enabled: bool,
+    started: bool,
     records: Vec<Record>,
     commands: BTreeMap<String, u32>,
     shapes: BTreeMap<&'static str, u32>,
@@ -124,6 +128,7 @@ impl State {
         if !self.usage.enabled {
             return;
         }
+        self.usage.started = true;
         let s = &mut self.settings;
         if s.install_id == 0 {
             s.install_id = random_id();
@@ -141,12 +146,19 @@ impl State {
         self.log_computer();
         self.log_library();
 
+        // So that a start counts even if the run ends badly.
+        self.keep_log();
+
         if self.settings.upload == Upload::Yes {
+            self.announce_start();
             self.upload();
         } else if self.settings.upload.ask(launch) && self.answer.is_none() && self.live.is_none() {
             self.ask("VirtMus Usage Statistics", QUESTION, "question", &["Yes", "Maybe Later", "Never"], |s, answer| {
                 match answer {
-                    0 => s.set_upload(Upload::Yes),
+                    0 => {
+                        s.set_upload(Upload::Yes);
+                        s.announce_start();
+                    }
                     1 => s.set_upload(Upload::Maybe),
                     2 => s.set_upload(Upload::No),
                     _ => return,
@@ -209,9 +221,9 @@ impl State {
         self.usage.log("VirtMus PlayLists", vec![self.ws.lists.len().to_string()]);
     }
 
-    /// Keep this run's log, for the next run to send.
+    /// Keep this run's log, for the next start to send.
     pub fn usage_finish(&mut self) {
-        if !self.usage.enabled || self.settings.upload == Upload::No || self.usage.records.is_empty() {
+        if !self.usage.started || self.settings.upload == Upload::No {
             return;
         }
         let u = &mut self.usage;
@@ -223,18 +235,49 @@ impl State {
         actions.push(format!("page-turns: {}", u.turns));
         u.log("Actions", actions);
         u.log("PDF Renderers", vec![format!("{}: {}", self.renderer.engine_name(), u.opened.load(Ordering::Relaxed))]);
+        self.keep_log();
+    }
+
+    /// Write down what hasn't been sent yet. Later calls replace the file, until it's sent.
+    fn keep_log(&self) {
+        if self.settings.upload == Upload::No || self.usage.records.is_empty() {
+            return;
+        }
         let Some(dir) = dir() else { return };
-        if let Err(e) = write_log(&dir, &u.records) {
+        if let Err(e) = write_log(&dir, &self.usage.records) {
             eprintln!("The usage statistics weren't saved: {e}");
         }
         trim(&dir);
     }
 
-    /// Send the logs of earlier runs, in the background.
-    fn upload(&self) {
+    fn stats_url(&self) -> String {
+        if self.settings.stats_url.is_empty() { URL.into() } else { self.settings.stats_url.clone() }
+    }
+
+    /// Tell the server about this start, in the background.
+    fn announce_start(&self) {
+        let url = self.stats_url();
+        let s = &self.settings;
+        let (id, body) = (s.install_id, start_message(s.install_id, &s.prev_version, s.upload));
+        std::thread::spawn(move || {
+            let Some((folder, _)) = url.rsplit_once('/') else { return };
+            // It isn't repeated if it fails: the logs have the same information.
+            let _ = agent(&url)
+                .post(format!("{folder}/{STARTS}"))
+                .header("X-VirtMus-ID", id.to_string())
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .send(&body);
+        });
+    }
+
+    /// Send this run's log so far and those of earlier runs, in the background.
+    fn upload(&mut self) {
         let Some(dir) = dir() else { return };
+        self.keep_log();
+        // What follows goes into a log of its own.
+        self.usage.records.clear();
         let id = self.settings.install_id;
-        let url = if self.settings.stats_url.is_empty() { URL.into() } else { self.settings.stats_url.clone() };
+        let url = self.stats_url();
         std::thread::spawn(move || {
             let files = logs(&dir);
             if files.is_empty() {
@@ -294,7 +337,7 @@ fn trim(dir: &Path) {
 
 fn write_log(dir: &Path, records: &[Record]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let time = records.last().map_or(0, |r| r.time.as_millis());
+    let time = records.first().map_or(0, |r| r.time.as_millis());
     let mut gz = GzEncoder::new(vec![], Compression::default());
     gz.write_all(to_xml(records).as_bytes())?;
     std::fs::write(dir.join(format!("VirtMus-{time}.gz")), gz.finish()?)
@@ -337,15 +380,27 @@ pub fn date(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
 }
 
-/// Send the logs, and delete them once the server has them.
-fn send(url: &str, id: i64, files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
-    use ureq::ResponseExt;
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+/// The installation number is a string because the server's numbers don't have enough digits.
+fn start_message(id: i64, prev_version: &str, upload: Upload) -> String {
+    format!(
+        "{{\"version\":{VERSION:?},\"installId\":\"{id}\",\"prevVersion\":{prev_version:?},\"statsEnabled\":\"{}\"}}",
+        upload.name()
+    )
+}
+
+fn agent(url: &str) -> ureq::Agent {
+    ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(60)))
         .https_only(url.starts_with("https:"))
         .user_agent(format!("VirtMus-{VERSION}"))
         .build()
-        .into();
+        .into()
+}
+
+/// Send the logs, and delete them once the server has them.
+fn send(url: &str, id: i64, files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
+    use ureq::ResponseExt;
+    let agent = agent(url);
     // Find out where redirects lead first: a redirected POST would lose the logs.
     let url = agent.head(url).header("X-VirtMus-ID", id.to_string()).call()?.get_uri().to_string();
 
@@ -404,6 +459,14 @@ mod tests {
     fn unknown_file_types_stay_private() {
         assert_eq!(file_type("/a/b.PDF".as_ref()), "pdf");
         assert_eq!(file_type("/a/My song. For Someone".as_ref()), "other");
+    }
+
+    #[test]
+    fn starts_are_announced_as_in_version_4() {
+        let expected = format!(
+            r#"{{"version":"{VERSION}","installId":"9223372036854775807","prevVersion":"0.00","statsEnabled":"Yes"}}"#
+        );
+        assert_eq!(start_message(i64::MAX, "0.00", Upload::Yes), expected);
     }
 
     #[test]

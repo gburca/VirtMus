@@ -109,9 +109,10 @@ The second time VirtMus starts it asks whether it may send anonymous statistics.
 Nothing is sent unless the answer is *Yes*; *Never* also deletes what was collected. The answer
 can be changed in *Tools > Options*.
 
-Each run leaves one log in the `statistics` folder next to `settings.txt`, and the next run sends it
-to `https://ebixio.com/VirtMus/AnalyticsUpload` (`stats_url` in `settings.txt` can name another
-address). `gzip -dc` shows what is in a log: versions, operating system, processor, memory, screen
+Each start is sent right away to `https://ebixio.com/VirtMus/AnalyticsUpload` (`stats_url` in
+`settings.txt` can name another address), and announced with the version and the installation's
+random number to `CheckVersion` next to it. The rest of the run stays in a log in the `statistics`
+folder next to `settings.txt`, which the next start sends. `gzip -dc` shows what is in a log: versions, operating system, processor, memory, screen
 sizes, numbers of playlists, songs and pages by file type, how often each command and drawing tool
 was used, and a random number for the installation. There are no names, files or music in it.
 
