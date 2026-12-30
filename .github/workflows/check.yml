@@ -19,11 +19,11 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
       - run: rustup component add rustfmt clippy
-      - name: Install what Slint's formatter needs, and a font for the tests
+      - name: Install what Slint's formatter and the sound need, and a font for the tests
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy libfontconfig1 libgbm1 libinput10 \
-            libudev1 libxkbcommon0 fonts-dejavu-core
+            libudev1 libxkbcommon0 fonts-dejavu-core libasound2-dev pkg-config
       - name: Get Slint's formatter
         run: |
           version=$(grep -A1 '^name = "slint"$' Cargo.lock |

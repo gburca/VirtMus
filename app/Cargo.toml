@@ -27,6 +27,10 @@ slint = { version = "~1.19.1", default-features = false, features = [
 ] }
 keepawake = "0.6"
 open = "5"
+# Music to play along with
+rodio = { version = "0.23", default-features = false, features = [
+    "playback", "mp3", "mp4", "symphonia-alac", "wav", "symphonia-aiff", "flac", "vorbis",
+] }
 # Usage statistics
 flate2 = "1"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }

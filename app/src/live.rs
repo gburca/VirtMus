@@ -1,6 +1,7 @@
 //! Performing: the full-screen strip of pages.
 
 use crate::layout::{Mode, Strip};
+use crate::play::Along;
 use crate::{stats, with_state, App, PageView, State};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel,
@@ -23,20 +24,27 @@ pub struct Live {
     set: u64,
     /// Empty until the pages have been measured.
     sources: Vec<Arc<PageSource>>,
-    strip: Strip,
-    mode: Mode,
+    pub strip: Strip,
+    pub mode: Mode,
     step: f32,
-    pos: f32,
+    pub pos: f32,
     /// The pages that exist in the window, and where the first of them is in
     /// the strip.
     views: Rc<VecModel<PageView>>,
     first: usize,
+    /// A recording turns the pages.
+    pub along: Option<Along>,
     _awake: Option<keepawake::KeepAwake>,
 }
 
 impl State {
     /// Play some songs as one long strip, starting at the page with this id.
-    pub fn go_live(&mut self, songs: Vec<Song>, start: Option<u64>) {
+    pub fn go_live(
+        &mut self,
+        songs: Vec<Song>,
+        start: Option<u64>,
+        along: Option<Along>,
+    ) {
         if self.live.is_some() || songs.iter().all(|s| s.pages.is_empty()) {
             return;
         }
@@ -69,6 +77,8 @@ impl State {
         g.set_turn_time(0);
         g.set_offset(0.0);
         g.set_mark(-1.0);
+        g.set_live_hint("".into());
+        g.set_countdown(0.0);
         g.set_live(true);
         if !self.windowed {
             ui.window().set_fullscreen(true);
@@ -87,6 +97,7 @@ impl State {
             pos: 0.0,
             views,
             first: 0,
+            along,
             _awake: awake.ok(),
         });
 
@@ -145,6 +156,7 @@ impl State {
                     live.sources = sources;
                     live.pos = start as f32;
                     state.live_layout();
+                    state.start_along(start);
                 });
             });
         });
@@ -273,8 +285,13 @@ impl State {
     }
 
     pub fn turn(&mut self, forward: bool) {
+        if self.press_play() {
+            return;
+        }
         let Some(live) = &self.live else { return };
-        if let Some(pos) = live.strip.turn(live.pos, live.step, forward) {
+        let next = live.strip.turn(live.pos, live.step, forward);
+        if let Some(pos) = next.and_then(|pos| self.turned_by_hand(pos)) {
+            let Some(live) = &self.live else { return };
             let time = if live.mode == Mode::Single {
                 0
             } else {
@@ -286,10 +303,12 @@ impl State {
     }
 
     pub fn first_page(&mut self) {
-        self.live_go_to(0.0, 0);
+        if !self.restart_part() {
+            self.live_go_to(0.0, 0);
+        }
     }
 
-    fn live_go_to(&mut self, pos: f32, time: i64) {
+    pub fn live_go_to(&mut self, pos: f32, time: i64) {
         let ui = self.ui();
         let g = ui.global::<App>();
         let Some(live) = &mut self.live else { return };
@@ -301,7 +320,7 @@ impl State {
     }
 
     /// Any key turns the page, because there are many kinds of pedals.
-    pub fn live_key(&mut self, text: &str) {
+    pub fn live_key(&mut self, text: &str, repeat: bool) {
         use slint::platform::Key;
         let is = |k: Key| text == slint::SharedString::from(k).as_str();
         let ignored = [
@@ -315,8 +334,13 @@ impl State {
             Key::MetaR,
             Key::CapsLock,
         ];
+        // Holding the pedal down must not start and stop the music.
+        let along = self.live.as_ref().is_some_and(|l| l.along.is_some());
+        if repeat && along {
+            return;
+        }
         if is(Key::Escape) {
-            self.leave_live();
+            self.stop_live();
         } else if text == "1" || is(Key::F5) || is(Key::Home) {
             self.first_page();
         } else if is(Key::PageUp) || is(Key::LeftArrow) || is(Key::UpArrow) {

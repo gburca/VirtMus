@@ -2,6 +2,7 @@
 //! 4.30.
 
 use crate::annot::Annotation;
+use crate::track::Track;
 use crate::Result;
 use roxmltree::{Document, Node};
 use std::fmt::Write as _;
@@ -73,7 +74,7 @@ impl From<&Path> for FileRef {
 }
 
 impl FileRef {
-    fn read(node: Node) -> Option<Self> {
+    pub(crate) fn read(node: Node) -> Option<Self> {
         let relative = node
             .attribute("relative")
             .filter(|r| !r.is_empty())
@@ -84,7 +85,7 @@ impl FileRef {
         })
     }
 
-    fn attribute(&self) -> String {
+    pub(crate) fn attribute(&self) -> String {
         let quoted = |r| {
             escape(r)
                 .replace('"', "&quot;")
@@ -164,6 +165,8 @@ pub struct Song {
     pub name: Option<String>,
     pub tags: Option<String>,
     pub notes: Option<String>,
+    /// A recording to play along with.
+    pub track: Option<Track>,
     pub pages: Vec<Page>,
 }
 
@@ -255,7 +258,7 @@ pub fn write_file(path: &Path, data: &[u8]) -> Result<()> {
     })
 }
 
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -291,6 +294,17 @@ fn write_header(
 }
 
 impl Song {
+    /// Every file it uses: those of the pages, and then the recording.
+    pub fn files(&self) -> impl Iterator<Item = &FileRef> {
+        let track = self.track.iter().map(|t| &t.file);
+        self.pages.iter().map(|p| &p.source).chain(track)
+    }
+
+    pub fn files_mut(&mut self) -> impl Iterator<Item = &mut FileRef> {
+        let track = self.track.iter_mut().map(|t| &mut t.file);
+        self.pages.iter_mut().map(|p| &mut p.source).chain(track)
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
         Self::parse(&read(path)?, path)
     }
@@ -343,6 +357,7 @@ impl Song {
             name: child_text(root, "name"),
             tags: child_text(root, "tags"),
             notes: child_text(root, "notes"),
+            track: Track::read(root),
             pages,
         })
     }
@@ -360,6 +375,9 @@ impl Song {
             self.tags.as_deref(),
             self.notes.as_deref(),
         );
+        if let Some(track) = &self.track {
+            x.push_str(&track.to_xml());
+        }
         x.push_str("  <Pages>\n");
         for p in &self.pages {
             x.push_str("    <page>\n");

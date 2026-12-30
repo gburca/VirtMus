@@ -58,6 +58,29 @@ Select a playlist, song or page and press F5 (*Go Live*). A playlist plays all i
 The red lines separate pages. What is at the blue marks moves to the edge at the next turn.
 *Tools > Options* has the scroll amount and direction, and the orientation of the screen.
 
+## Playing along with a recording
+
+A song can have a recording that plays while you perform and turns the pages for you.
+
+1. Select the song and choose the file with *Song > Choose Music Track*: MP3, M4A, WAV, AIFF, FLAC or
+   Ogg Vorbis. It isn't copied, only its path is stored, like for the pages.
+2. *Song > Record Page Turns* shows the first page. Press the pedal or any key to start the music, and
+   turn the pages as usual while it plays. At the end, or after Esc, VirtMus asks whether to keep the turns.
+3. Save the song.
+
+Then select the song and press F6 (*View > Play Along*). The pedal or any key starts the music, and from
+then on pauses it and continues. During the last 4 seconds before a turn, a bar at the bottom blue mark
+gets shorter. 1, Home and F5 go back to the start of the song. If a page was selected, the music starts there.
+
+A playlist plays its songs one after the other. Pages are turned by hand in songs without a recording or
+without recorded turns. After a song without a recording, the next one waits for the pedal.
+
+*Song > Edit Page Turns* shows the turns as lines with a time and a page, such as `1:23.4   3.5` for
+halfway through page 3. Turns made within a second of each other are recorded as one, and
+turning back undoes a turn. Music only goes forward: for a repeat, clone the pages. Record the turns
+again after adding, removing or moving pages. VirtMus 5.0 doesn't know about recordings: a song saved
+with it loses them.
+
 ## Annotations
 
 | Tool | Key | |
@@ -133,6 +156,9 @@ Install Rust from <https://rustup.rs>.
 
 The script builds `target/release/VirtMus.app` and opens it. A bare program started from a terminal,
 tmux or ssh may fill the screen but never receive a key.
+
+**Linux** needs the headers for sound: `libasound2-dev` and `pkg-config` on Debian and Ubuntu,
+`alsa-lib-devel` on Fedora.
 
 **Linux and Windows:**
 

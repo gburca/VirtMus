@@ -107,7 +107,7 @@ impl Repair {
 
     fn check(&mut self, file: usize) {
         let count = match &self.files[file].doc {
-            Doc::Song(s) => s.pages.len(),
+            Doc::Song(s) => s.files().count(),
             Doc::List(l) => l.songs.len(),
         };
         for item in 0..count {
@@ -120,10 +120,11 @@ impl Repair {
     }
 
     fn reference(&self, file: usize, item: usize) -> &FileRef {
-        match &self.files[file].doc {
-            Doc::Song(s) => &s.pages[item].source,
-            Doc::List(l) => &l.songs[item],
-        }
+        let reference = match &self.files[file].doc {
+            Doc::Song(s) => s.files().nth(item),
+            Doc::List(l) => l.songs.get(item),
+        };
+        reference.expect("items are counted before they are used")
     }
 
     fn name(&self, path: &Path) -> String {
@@ -176,12 +177,16 @@ impl Repair {
             .get(&file_name(&r.path).to_lowercase())
             .cloned()
             .unwrap_or_default();
-        if let Doc::Song(s) = &self.files[file].doc {
+        let page = match &self.files[file].doc {
+            Doc::Song(s) => s.pages.get(item),
+            Doc::List(_) => None,
+        };
+        if let Some(page) = page {
             // A PDF with too few pages is another one.
             same_name.retain(|p| {
                 let page = Page {
                     source: p.as_path().into(),
-                    ..s.pages[item].clone()
+                    ..page.clone()
                 };
                 self.renderer
                     .prepare_page(&page, &referrer, &self.library)
@@ -225,9 +230,10 @@ impl Repair {
     fn point(&mut self, file: usize, item: usize, target: Option<&Path>) {
         let f = &mut self.files[file];
         let old = match &mut f.doc {
-            Doc::Song(s) => &mut s.pages[item].source,
-            Doc::List(l) => &mut l.songs[item],
-        };
+            Doc::Song(s) => s.files_mut().nth(item),
+            Doc::List(l) => l.songs.get_mut(item),
+        }
+        .expect("items are counted before they are used");
         if let Some(new) =
             target.map(|t| link(t, &f.path)).filter(|new| new != old)
         {
@@ -244,8 +250,11 @@ impl Repair {
             *old = new;
         }
         let Doc::Song(song) = &mut f.doc else { return };
-        match resize(&song.pages[item], &f.path, &self.library, &self.renderer)
-        {
+        // The recording comes after the pages.
+        let Some(page) = song.pages.get(item) else {
+            return;
+        };
+        match resize(page, &f.path, &self.library, &self.renderer) {
             Ok(Some((new, (w, h)))) => {
                 song.pages[item].annotation = Some(new);
                 f.changes.push(format!(

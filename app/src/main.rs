@@ -2,12 +2,14 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 mod commands;
 mod draw;
 mod files;
 mod layout;
 mod live;
 mod pages;
+mod play;
 mod repair;
 mod settings;
 mod stats;
@@ -564,12 +566,12 @@ fn connect(ui: &MainWindow) {
             }
         });
     });
-    ui.on_key(|text| {
+    ui.on_key(|text, repeat| {
         let mut used = false;
         with_state(|s| {
             used = s.live.is_some();
             if used {
-                s.live_key(&text);
+                s.live_key(&text, repeat);
             }
         });
         used

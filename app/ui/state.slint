@@ -53,6 +53,10 @@ export struct Can {
     rename: bool,
     save-all: bool,
     go-live: bool,
+    play-along: bool,
+    song: bool,
+    // The song has a recording.
+    track: bool,
     undo: bool,
     redo: bool,
     copy: bool,
@@ -79,7 +83,16 @@ export enum NodeKind {
     tag,
 }
 export enum Tool { select, pen, highlighter, line, rectangle, text, eraser }
-export enum Dialog { none, message, input, options, about, progress, report }
+export enum Dialog {
+    none,
+    message,
+    input,
+    turns,
+    options,
+    about,
+    progress,
+    report,
+}
 
 // Part of a text, in bytes.
 export struct TextRange { from: int, to: int }
@@ -236,5 +249,14 @@ export global App {
     // No separators or marks when pages are shown one at a time.
     in property <bool> live-single;
     in property <string> live-message;
+    // What to do next, while the music waits.
+    in property <string> live-hint;
+    // How much is left of the time before the music turns the page, from 1 to
+    // 0.
+    in property <float> countdown;
+    // Of the bar that shows it, when it's full.
+    in property <length> countdown-length;
+    // How far the pages will move.
+    in property <length> countdown-way;
     callback turn(bool);
 }

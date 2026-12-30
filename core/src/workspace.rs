@@ -355,12 +355,10 @@ impl Workspace {
     /// the playlists that contain it. The old file stays as it was last saved.
     pub fn save_song_as(&mut self, id: SongId, path: &Path) -> Result<()> {
         let old = self.song(id).path.clone();
-        // Find the pages while the old location is still known.
-        for i in 0..self.song(id).pages.len() {
-            let found =
-                self.library.resolve(&self.song(id).pages[i].source, &old);
-            if let Some(found) = found {
-                self.songs[id].song.pages[i].source = found.as_path().into();
+        // Find the files while the old location is still known.
+        for file in self.songs[id].song.files_mut() {
+            if let Some(found) = self.library.resolve(file, &old) {
+                *file = found.as_path().into();
             }
         }
         model::write_file(path, self.song(id).to_xml().as_bytes())?;
@@ -597,16 +595,16 @@ impl Workspace {
         let library = self.library.clone();
         for (id, s) in self.songs.iter_mut().enumerate() {
             let referrer = s.song.path.clone();
-            for p in &mut s.song.pages {
-                let was = relative_target(&p.source, &referrer)
-                    .unwrap_or_else(|| (&p.source.path).into());
-                let found = library.resolve(&p.source, &referrer);
+            for file in s.song.files_mut() {
+                let was = relative_target(file, &referrer)
+                    .unwrap_or_else(|| (&file.path).into());
+                let found = library.resolve(file, &referrer);
                 if was == pdf.0 || found.as_deref() == Some(pdf.1) {
-                    p.source = pdf.1.into();
+                    *file = pdf.1.into();
                     s.dirty = true;
                 } else if let (true, Some(found)) = (id == song, found) {
                     // The way there from the song's new folder is another one.
-                    p.source = found.as_path().into();
+                    *file = found.as_path().into();
                 }
             }
             if id == song {
@@ -635,9 +633,9 @@ fn relink(library: &Library, song: &mut Song) {
         )
     };
     let referrer = real().unwrap_or_else(|| song.path.clone());
-    for p in &mut song.pages {
-        if let Some(new) = library.relink(&p.source, &referrer) {
-            p.source = new;
+    for file in song.files_mut() {
+        if let Some(new) = library.relink(file, &referrer) {
+            *file = new;
         }
     }
 }

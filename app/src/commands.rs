@@ -2,6 +2,7 @@
 
 use crate::{
     files::Pick,
+    play::Along,
     tree::{find, find_next, Node, Parent, Search},
     usage::Upload,
     App, Can, Dialog, NodeKind, Property, State,
@@ -67,8 +68,9 @@ impl State {
             // Menu shortcuts still work while performing.
             return match command {
                 "exit" => self.exit(),
-                "leave-live" => self.leave_live(),
+                "leave-live" => self.stop_live(),
                 "go-live" => self.first_page(),
+                "play-along" => self.turn(true),
                 _ => {}
             };
         }
@@ -79,7 +81,19 @@ impl State {
             return;
         }
         match command {
-            "go-live" => self.start_live(),
+            "go-live" => self.start_live(false),
+            "play-along" => self.start_live(true),
+            "track-choose" | "track-record" | "track-edit"
+            | "track-remove" => {
+                let song = self.current.as_ref().and_then(Node::song);
+                let Some(song) = song else { return };
+                match command {
+                    "track-choose" => self.choose_track(song),
+                    "track-record" => self.record_turns(song),
+                    "track-edit" => self.edit_turns(song),
+                    _ => self.remove_track(song),
+                }
+            }
             "exit" => self.exit(),
             "options" => self.show_options(),
             "choose-playlist-dir" => {
@@ -325,6 +339,12 @@ impl State {
                     n.song().is_none_or(|s| !self.ws.song(s).pages.is_empty())
                 }
             },
+            play_along: self.live_songs().into_iter().any(|s| {
+                let s = self.ws.song(s);
+                s.track.is_some() && !s.pages.is_empty()
+            }),
+            song: song.is_some(),
+            track: song.is_some_and(|s| self.ws.song(s).track.is_some()),
             undo: self.can_undo(),
             redo: self.can_redo(),
             copy: song.is_some(),
@@ -864,8 +884,9 @@ impl State {
 
     // ---- Songs and pages
 
-    fn start_live(&mut self) {
-        let songs = match &self.current {
+    /// The songs that would be performed.
+    fn live_songs(&self) -> Vec<SongId> {
+        match &self.current {
             Some(Node::List { list, .. }) => self
                 .ws
                 .list(*list)
@@ -877,12 +898,18 @@ impl State {
                 .remove(t)
                 .map(|t| t.songs)
                 .unwrap_or_default(),
-            Some(n) => n.song().into_iter().collect::<Vec<_>>(),
-            None => return,
-        };
-        let songs =
-            songs.into_iter().map(|s| self.ws.song(s).clone()).collect();
-        self.go_live(songs, self.current_page().map(|p| p.1));
+            Some(n) => n.song().into_iter().collect(),
+            None => vec![],
+        }
+    }
+
+    /// `along`: with the recordings of the songs.
+    fn start_live(&mut self, along: bool) {
+        let ids = self.live_songs();
+        let songs = ids.iter().map(|id| (*id, self.ws.song(*id)));
+        let along = along.then(|| Along::new(songs.clone(), false));
+        let songs = songs.map(|(_, s)| s.clone()).collect();
+        self.go_live(songs, self.current_page().map(|p| p.1), along);
     }
 
     fn remove_songs(&mut self) {
@@ -1215,6 +1242,16 @@ impl State {
                     s.notes.clone().unwrap_or_default(),
                     "",
                 );
+                if let Some(t) = &s.track {
+                    let found = self.ws.library.resolve(&t.file, &s.path);
+                    let file = found.map_or_else(
+                        || format!("Not found: {}", t.file.path),
+                        |f| f.display().to_string(),
+                    );
+                    add(Field::Fixed, "Music Track", file, "");
+                    let turns = t.turns.len().to_string();
+                    add(Field::Fixed, "Page Turns", turns, "");
+                }
             }
             Some(Node::Page { song, uid, .. }) => {
                 if let Some((i, p)) = self.ws.page(*song, *uid) {

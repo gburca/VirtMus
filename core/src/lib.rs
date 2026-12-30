@@ -12,6 +12,7 @@ pub mod notation;
 pub mod queue;
 pub mod render;
 pub mod repair;
+pub mod track;
 pub mod workspace;
 
 pub type Result<T> = std::result::Result<T, String>;

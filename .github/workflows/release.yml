@@ -127,8 +127,8 @@ jobs:
           rustup update stable --no-self-update
           cargo install --locked cargo-deb --version 3.8.0
           cargo install --locked cargo-generate-rpm --version 0.21.1
-      - name: Install a font, for the tests that write on pages
-        run: sudo apt-get update -q && sudo apt-get install -qy fonts-dejavu-core
+      - name: Install what the sound needs, and a font for the tests that write on pages
+        run: sudo apt-get update -q && sudo apt-get install -qy libasound2-dev pkg-config fonts-dejavu-core
       - run: cargo test --release --locked --workspace --no-fail-fast
       - run: cargo build --release --locked -p virtmus
       - name: Packages

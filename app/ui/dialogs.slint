@@ -8,6 +8,7 @@ import {
     ProgressIndicator,
     ScrollView,
     ListView,
+    TextEdit,
 } from "std-widgets.slint";
 import { App, Dialog } from "state.slint";
 import { Theme } from "parts.slint";
@@ -252,6 +253,8 @@ export component Dialogs inherits Rectangle {
         if App.dialog == Dialog.input {
             input.focus();
             input.select-all();
+        } else if App.dialog == Dialog.turns {
+            turns.focus();
         } else {
             keys.focus();
         }
@@ -325,6 +328,7 @@ export component Dialogs inherits Rectangle {
             }
             if App.dialog == Dialog.options: Options { }
             if App.dialog == Dialog.message || App.dialog == Dialog.input
+                || App.dialog == Dialog.turns
                 || App.dialog == Dialog.progress
                 || App.dialog == Dialog.report: HorizontalLayout {
                 padding: 16px;
@@ -384,6 +388,26 @@ export component Dialogs inherits Rectangle {
                 input := LineEdit {
                     text <=> App.dialog-input;
                     accepted => { App.answer(0); }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape {
+                            App.answer(-1);
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+            }
+
+            VerticalLayout {
+                visible: App.dialog == Dialog.turns;
+                height: !self.visible ? 0px
+                    : max(120px, min(420px, root.height - 220px));
+                padding: 8px;
+                padding-left: 16px;
+                padding-right: 16px;
+
+                turns := TextEdit {
+                    text <=> App.dialog-input;
                     key-pressed(e) => {
                         if e.text == Key.Escape {
                             App.answer(-1);

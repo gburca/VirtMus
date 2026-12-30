@@ -50,6 +50,13 @@ component Toolbar inherits Rectangle {
             enabled: App.can.go-live;
         }
 
+        ToolButton {
+            icon: @image-url("icons/play-along.svg");
+            tip: "Play Along with the Music Track (F6)";
+            command: "play-along";
+            enabled: App.can.play-along;
+        }
+
         scroll := ComboBox {
             width: 84px;
             // The two usual ones, and whatever else was chosen in the options.
@@ -304,7 +311,7 @@ export component MainWindow inherits Window {
     in-out property <float> left-split: 0.5;
     in-out property <float> right-split: 0.5;
 
-    callback key(string) -> bool;
+    callback key(text: string, repeat: bool) -> bool;
     callback resized();
     public function focus-keys() { keys.focus(); }
     public function focus-tree() { playlists.focus(); }
@@ -398,6 +405,13 @@ export component MainWindow inherits Window {
                 enabled: App.can.go-live;
                 activated => { App.command("go-live"); }
             }
+
+            MenuItem {
+                title: "Play Along";
+                shortcut: @keys(F6);
+                enabled: App.can.play-along;
+                activated => { App.command("play-along"); }
+            }
         }
 
         Menu {
@@ -473,6 +487,32 @@ export component MainWindow inherits Window {
                 title: "Convert to JPG…";
                 enabled: App.can.pdf2jpg;
                 activated => { App.command("pdf2jpg"); }
+            }
+
+            MenuSeparator { }
+
+            MenuItem {
+                title: "Choose Music Track…";
+                enabled: App.can.song;
+                activated => { App.command("track-choose"); }
+            }
+
+            MenuItem {
+                title: "Record Page Turns";
+                enabled: App.can.track;
+                activated => { App.command("track-record"); }
+            }
+
+            MenuItem {
+                title: "Edit Page Turns…";
+                enabled: App.can.track;
+                activated => { App.command("track-edit"); }
+            }
+
+            MenuItem {
+                title: "Remove Music Track";
+                enabled: App.can.track;
+                activated => { App.command("track-remove"); }
             }
         }
 
@@ -588,7 +628,9 @@ export component MainWindow inherits Window {
     keys := FocusScope {
         width: 100%;
         height: 100%;
-        capture-key-pressed(e) => { root.key(e.text) ? accept : reject }
+        capture-key-pressed(e) => {
+            root.key(e.text, e.repeat) ? accept : reject
+        }
         // Not menu shortcuts, because those would keep the keys from text
         // that's being typed.
         key-pressed(e) => {

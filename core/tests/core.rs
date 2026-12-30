@@ -11,6 +11,7 @@ use virtmus_core::{
     queue::{Job, JobId, Purpose, RenderQueue},
     render::{Layer, PageSource, Renderer},
     repair::Repair,
+    track::{Track, Turn},
     workspace::{self, Item, Workspace},
 };
 
@@ -858,4 +859,57 @@ fn repair_asks_which_of_several_files() {
         .pages
         .remove(0);
     assert_eq!(page.source.relative.as_deref(), Some("../y/page.png"));
+}
+
+#[test]
+fn songs_keep_their_recording() {
+    let tmp = TempDir::new("track");
+    let root = old_library(&tmp, "<svg/>");
+    write(&root.join("Audio/a & b.mp3"), "not music, but a file");
+    let mut ws = Workspace::load(&root, &root);
+    let Item::Song(song) = ws.lists[2].items[0].item.clone() else {
+        panic!()
+    };
+    assert!(ws.song(song).track.is_none());
+    let turns = vec![
+        Turn {
+            time: 12.3,
+            page: 1.0,
+        },
+        Turn {
+            time: 75.0,
+            page: 2.4,
+        },
+    ];
+    ws.edit_song(song, |s| {
+        s.track = Some(Track {
+            file: root.join("Audio/a & b.mp3").as_path().into(),
+            turns: turns.clone(),
+        });
+    });
+    ws.save_song(song).unwrap();
+    let file = root.join("Songs/a.song.xml");
+    let saved = Song::load(&file).unwrap();
+    let track = saved.track.unwrap();
+    assert_eq!(saved.pages.len(), 1);
+    assert_eq!(track.file.relative.as_deref(), Some("../Audio/a & b.mp3"));
+    assert_eq!(track.turns.len(), 2);
+    for (a, b) in track.turns.iter().zip(&turns) {
+        assert!(a.time == b.time && (a.page - b.page).abs() < 1e-3);
+    }
+
+    // Elsewhere, the way to it is another one.
+    ws.save_song_as(song, &root.join("b.song.xml")).unwrap();
+    let relative = |file: &str| {
+        let song = Song::load(&root.join(file)).unwrap();
+        song.track.unwrap().file.relative
+    };
+    assert_eq!(relative("b.song.xml").unwrap(), "Audio/a & b.mp3");
+
+    // The repair finds it like it finds pages.
+    std::fs::rename(root.join("Audio"), root.join("Music")).unwrap();
+    let repair = Repair::scan(&root, &root, &Arc::new(renderer()), |_| {});
+    repair.apply(&tmp.0.join("backup"), |_| {}).unwrap();
+    assert_eq!(relative("b.song.xml").unwrap(), "Music/a & b.mp3");
+    assert_eq!(relative("Songs/a.song.xml").unwrap(), "../Music/a & b.mp3");
 }

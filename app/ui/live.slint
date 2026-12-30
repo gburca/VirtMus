@@ -87,6 +87,36 @@ export component Live inherits Rectangle {
             height: root.vertical ? 3px : 15px;
             background: blue;
         }
+        // Ends at the blue mark and shrinks towards it, along the bottom, or
+        // the right side if pages are below each other.
+        if App.countdown > 0: Rectangle {
+            property <length> long: App.countdown * App.countdown-length;
+            property <length> end: min(App.countdown-way,
+                root.vertical ? parent.height : parent.width);
+            x: root.vertical ? parent.width - self.width
+                : self.end - self.long;
+            y: root.vertical ? self.end - self.long
+                : parent.height - self.height;
+            width: root.vertical ? 15px : self.long;
+            height: root.vertical ? self.long : 15px;
+            background: #2f7dc880;
+        }
+        if App.live-hint != "": Rectangle {
+            y: parent.height - self.height - 40px;
+            width: min(parent.width - 40px, hint.preferred-width + 48px);
+            height: hint.height + 28px;
+            border-radius: 8px;
+            background: #202428e0;
+
+            hint := Text {
+                width: parent.width - 48px;
+                text: App.live-hint;
+                color: white;
+                font-size: 18px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+        }
         if App.live-message != "": Text {
             text: App.live-message;
             color: white;

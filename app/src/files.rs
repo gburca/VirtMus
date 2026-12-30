@@ -757,11 +757,18 @@ impl State {
                 new_path.display()
             ));
         }
+        let mut track = source.track.clone();
+        if let Some(t) = &mut track {
+            if let Some(f) = self.ws.library.resolve(&t.file, &source.path) {
+                t.file = f.as_path().into();
+            }
+        }
         let new = self.ws.new_song(Song {
             path: new_path,
             name: Some(format!("{} JPG", source.display_name())),
             tags: source.tags.clone(),
             notes: source.notes.clone(),
+            track,
             pages,
         })?;
         // Next to the original in the playlist.
