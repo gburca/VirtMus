@@ -4,7 +4,7 @@
 use crate::audio::{self, Audio, Speakers};
 use crate::files::Pick;
 use crate::layout::Mode;
-use crate::{with_state, App, Dialog, State};
+use crate::{with_state, App, Dialog, Stage, State};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -113,7 +113,11 @@ impl Along {
 
 impl State {
     pub fn hint(&self, text: &str) {
-        self.ui().global::<App>().set_live_hint(text.into());
+        let line = text.replace('\n', " - ");
+        self.ui().global::<App>().set_live_hint(line.into());
+        if let Some(live) = &self.live {
+            live.window.global::<Stage>().set_hint(text.into());
+        }
     }
 
     fn along(&mut self) -> Option<&mut Along> {
@@ -171,11 +175,10 @@ impl State {
             }
         }
         self.hint(&hint);
-        let g = self.ui();
-        g.global::<App>().set_countdown(0.0);
         let time = if play { self.automatic_turn() } else { 0 };
-        let at = self.live.as_ref().map(|l| l.strip.clamp(start + at));
-        self.live_go_to(at.unwrap_or_default(), time);
+        let Some(live) = &self.live else { return };
+        live.window.global::<Stage>().set_countdown(0.0);
+        self.live_go_to(live.strip.clamp(start + at), time);
     }
 
     fn automatic_turn(&self) -> i64 {
@@ -271,8 +274,7 @@ impl State {
             }
             along.audio = None;
             along.over = true;
-            let ui = self.ui();
-            ui.global::<App>().set_mark(-1.0);
+            live.window.global::<Stage>().set_mark(-1.0);
             return self.hint("");
         }
         if along.recorder.is_some() {
@@ -312,8 +314,8 @@ impl State {
         if pos != old {
             self.live_go_to(pos, time);
         }
-        let ui = self.ui();
-        let g = ui.global::<App>();
+        let Some(live) = &self.live else { return };
+        let g = live.window.global::<Stage>();
         g.set_countdown(left.unwrap_or_default());
         g.set_countdown_length(length * BAR);
         g.set_countdown_way(way);

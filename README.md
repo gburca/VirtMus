@@ -63,8 +63,10 @@ one in two steps. A torn edge shows where one page ends and the other starts.
 ### On another display
 
 *Tools > Options > Show music on* chooses the display to perform on, for example a tablet or a TV that is
-connected to a laptop. The VirtMus window moves there, and comes back afterwards. If the display isn't
-connected, the music is shown on the display VirtMus is on.
+connected to a laptop. If it isn't connected, the music is shown on the display VirtMus is on.
+
+The music has a window of its own. Meanwhile, the main window shows the song and page, and has buttons to turn
+pages and to leave. Keys and pedals work in both.
 
 ### MIDI pedals and keys
 

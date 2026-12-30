@@ -457,12 +457,11 @@ impl State {
     // ---- Leaving
 
     pub fn exit(&mut self) {
-        if self.live.is_some() {
+        self.leave_live();
+        if self.displays.closing() {
             // Give macOS time to put the desktop back, or it keeps an empty
             // one.
-            self.leave_live();
-            let wait = if self.windowed { 0 } else { 1500 };
-            return Timer::single_shot(Duration::from_millis(wait), || {
+            return Timer::single_shot(Duration::from_millis(100), || {
                 with_state(State::exit);
             });
         }
@@ -570,13 +569,6 @@ fn connect(ui: &MainWindow) {
         with_state(|s| s.choose_midi(device as usize, channel as usize));
     });
     g.on_set_scroll_amount(|p| with_state(|s| s.set_scroll_amount(p)));
-    ui.on_resized(|| {
-        with_state(|s| {
-            if s.live.is_some() {
-                s.live_layout();
-            }
-        });
-    });
     ui.on_key(|text, repeat| {
         let mut used = false;
         with_state(|s| {
@@ -604,17 +596,6 @@ fn connect(ui: &MainWindow) {
                 WindowEvent::DroppedFile(path) => {
                     g.set_drop_hover(false);
                     with_state(|s| s.file_dropped(path.clone()));
-                }
-                // On another display. Once Slint knows about it, draw the
-                // pages again with the right number of pixels.
-                WindowEvent::ScaleFactorChanged { .. } => {
-                    Timer::single_shot(Duration::ZERO, || {
-                        with_state(|s| {
-                            if s.live.is_some() {
-                                s.live_layout();
-                            }
-                        });
-                    });
                 }
                 _ => {}
             }
@@ -755,7 +736,7 @@ fn run() -> Result<()> {
                 s.update_start();
             }
             if bench {
-                *bench_started.borrow_mut() = Some(stats::start(&s.ui()));
+                *bench_started.borrow_mut() = Some(stats::start(s));
             }
         });
     });

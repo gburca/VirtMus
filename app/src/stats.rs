@@ -1,6 +1,6 @@
 //! `--bench`: turns pages automatically and measures the time between frames.
 
-use crate::{with_state, MainWindow};
+use crate::{with_state, State};
 use slint::{ComponentHandle, RenderingState, Timer, TimerMode};
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
@@ -44,14 +44,16 @@ fn frame() {
     });
 }
 
-pub fn start(ui: &MainWindow) -> Timer {
+pub fn start(state: &State) -> Timer {
     STATS.with_borrow_mut(|s| s.enabled = true);
-    let notifier = ui.window().set_rendering_notifier(|state, _| {
-        if matches!(state, RenderingState::AfterRendering) {
-            frame();
-        }
+    let notifier = state.live.as_ref().map(|l| {
+        l.window.window().set_rendering_notifier(|state, _| {
+            if matches!(state, RenderingState::AfterRendering) {
+                frame();
+            }
+        })
     });
-    if notifier.is_err() {
+    if matches!(notifier, Some(Err(_))) {
         eprintln!("This renderer can't report frames");
     }
     let timer = Timer::default();
@@ -68,7 +70,7 @@ pub fn start(ui: &MainWindow) -> Timer {
             with_state(|s| s.turn(true));
         } else {
             report();
-            with_state(super::State::exit);
+            with_state(State::exit);
             STATS.with_borrow_mut(|s| s.enabled = false);
         }
     });

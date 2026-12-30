@@ -2,7 +2,7 @@
 
 use crate::layout::{Mode, Strip};
 use crate::play::Along;
-use crate::{stats, with_state, App, PageView, State};
+use crate::{stats, with_state, App, LiveWindow, PageView, Stage, State};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel,
 };
@@ -21,6 +21,10 @@ const AHEAD: usize = 4;
 const BEHIND: usize = 2;
 
 pub struct Live {
+    /// Shows the music.
+    pub window: LiveWindow,
+    /// The song and page, for the main window.
+    titles: Vec<String>,
     set: u64,
     /// Empty until the pages have been measured.
     sources: Vec<Arc<PageSource>>,
@@ -48,6 +52,10 @@ impl State {
         if self.live.is_some() || songs.iter().all(|s| s.pages.is_empty()) {
             return;
         }
+        let window = match LiveWindow::new() {
+            Ok(window) => window,
+            Err(e) => return self.message(&e.to_string()),
+        };
         let percent = self.settings.scroll_percent;
         let awake = keepawake::Builder::default()
             .display(true)
@@ -63,21 +71,25 @@ impl State {
         self.next_set += 1;
         let set = self.next_set;
         let ui = self.ui();
-        let g = ui.global::<App>();
+        let g = window.global::<Stage>();
         g.set_pages(ModelRc::from(views.clone()));
-        g.set_live_rotation(self.settings.rotation);
-        g.set_live_message("Loading ...".into());
+        g.set_rotation(self.settings.rotation);
+        g.set_message("Loading ...".into());
         g.set_turn_time(0);
         g.set_offset(0.0);
         g.set_mark(-1.0);
-        g.set_live_hint("".into());
-        g.set_countdown(0.0);
-        g.set_live(true);
-        if !self.windowed {
-            self.enter_fullscreen();
-        }
+        ui.global::<App>().set_live_title("Loading ...".into());
+        ui.global::<App>().set_live_hint("".into());
+        ui.global::<App>().set_live(true);
         ui.invoke_focus_keys();
+        let titles = songs.iter().flat_map(|s| {
+            let (name, count) = (s.display_name(), s.pages.len());
+            (1..=count).map(move |i| format!("{name}, page {i} of {count}"))
+        });
+        connect(&window);
         self.live = Some(Live {
+            window,
+            titles: titles.collect(),
             set,
             sources: vec![],
             // Decided when the pages are laid out.
@@ -94,6 +106,7 @@ impl State {
             along,
             _awake: awake.ok(),
         });
+        self.show_stage();
         self.update_midi();
 
         // Measuring reads every file, so do it in the background, several
@@ -158,19 +171,13 @@ impl State {
     }
 
     pub fn leave_live(&mut self) {
-        if self.live.take().is_none() {
+        let Some(live) = self.live.take() else {
             return;
-        }
+        };
         self.update_midi();
         self.queue.set_wanted(Purpose::Live, vec![]);
-        let ui = self.ui();
-        let g = ui.global::<App>();
-        g.set_live(false);
-        g.set_pages(ModelRc::default());
-        if !self.windowed {
-            self.leave_fullscreen();
-        }
-        ui.invoke_focus_tree();
+        self.ui().global::<App>().set_live(false);
+        self.close_stage(live.window);
     }
 
     fn live_mode(&self, (width, height): (f32, f32)) -> Mode {
@@ -186,30 +193,32 @@ impl State {
     /// Lay the strip out again, for a new window size. Keeps the position.
     pub fn live_layout(&mut self) {
         self.next_set += 1;
-        let ui = self.ui();
-        let g = ui.global::<App>();
-        let size = ui.window().size().to_logical(ui.window().scale_factor());
+        let Some(live) = &self.live else { return };
+        let window = live.window.window();
+        let size = window.size().to_logical(window.scale_factor());
         let (w, h) = (size.width.max(1.0), size.height.max(1.0));
-        let window = if self.settings.rotation % 2 == 1 {
+        let space = if self.settings.rotation % 2 == 1 {
             (h, w)
         } else {
             (w, h)
         };
-        let mode = self.live_mode(window);
+        let mode = self.live_mode(space);
         let Some(live) = &mut self.live else { return };
         if live.sources.is_empty() {
             return;
         }
+        let window = live.window.clone_strong();
+        let g = window.global::<Stage>();
         live.set = self.next_set;
         live.mode = mode;
-        g.set_live_vertical(matches!(mode, Mode::Vertical | Mode::Replace));
-        g.set_live_single(mode == Mode::Single);
-        g.set_live_replace(mode == Mode::Replace);
+        g.set_vertical(matches!(mode, Mode::Vertical | Mode::Replace));
+        g.set_single(mode == Mode::Single);
+        g.set_replace(mode == Mode::Replace);
         let sizes: Vec<_> = live.sources.iter().map(|s| s.size()).collect();
-        live.strip = Strip::new(&sizes, window, live.mode);
+        live.strip = Strip::new(&sizes, space, live.mode);
         live.pos = live.strip.clamp(live.pos);
         live.views.set_vec(vec![]);
-        g.set_live_message("".into());
+        g.set_message("".into());
         g.set_turn_time(0);
         g.set_offset(live.strip.offset(live.pos));
         self.live_pages();
@@ -219,8 +228,8 @@ impl State {
     /// missing pictures.
     fn live_pages(&mut self) {
         let ui = self.ui();
-        let scale = ui.window().scale_factor();
         let Some(live) = &mut self.live else { return };
+        let scale = live.window.window().scale_factor();
         let total = live.sources.len();
         let visible = live.strip.visible(live.pos);
         let wanted = visible.start.saturating_sub(BEHIND)
@@ -269,7 +278,10 @@ impl State {
 
         let mark = live.strip.turn(live.pos, live.step, true);
         let mark = mark.and_then(|next| live.strip.mark(live.pos, next));
-        ui.global::<App>().set_mark(mark.unwrap_or(-1.0));
+        live.window.global::<Stage>().set_mark(mark.unwrap_or(-1.0));
+        let title = live.titles.get((live.pos + 0.001) as usize);
+        let title = title.cloned().unwrap_or_default();
+        ui.global::<App>().set_live_title(title.into());
     }
 
     pub fn live_page_done(
@@ -319,10 +331,9 @@ impl State {
     }
 
     pub fn live_go_to(&mut self, pos: f32, time: i64) {
-        let ui = self.ui();
-        let g = ui.global::<App>();
         let Some(live) = &mut self.live else { return };
         live.pos = pos;
+        let g = live.window.global::<Stage>();
         g.set_turn_time(time);
         g.set_offset(live.strip.offset(pos));
         self.live_pages();
@@ -359,6 +370,22 @@ impl State {
             self.turn(true);
         }
     }
+}
+
+fn connect(window: &LiveWindow) {
+    let g = window.global::<Stage>();
+    g.on_turn(|forward| with_state(|s| s.turn(forward)));
+    g.on_leave(|| with_state(State::stop_live));
+    g.on_exit(|| with_state(State::exit));
+    window.on_key(|text, repeat| {
+        with_state(|s| s.live_key(&text, repeat));
+        true
+    });
+    window.on_resized(|| with_state(State::live_layout));
+    window.window().on_close_requested(|| {
+        with_state(State::stop_live);
+        slint::CloseRequestResponse::KeepWindowShown
+    });
 }
 
 impl Live {

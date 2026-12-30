@@ -266,23 +266,31 @@ export global App {
 
     in property <string> version;
 
-    // Performing
+    // Performing, in a window of its own.
     in property <bool> live;
+    // The song and page, and what to do next.
+    in property <string> live-title;
+    in property <string> live-hint;
+    callback turn(bool);
+}
+
+// What the music window shows.
+export global Stage {
     in property <[PageView]> pages;
     in property <length> offset;
     in property <duration> turn-time;
-    in property <bool> live-vertical;
-    in property <int> live-rotation;
+    in property <bool> vertical;
+    in property <int> rotation;
     // Where the next turn takes hold: what is at the mark now moves to the
     // edge.
     in property <length> mark: -1px;
     // No separators or marks when pages are shown one at a time.
-    in property <bool> live-single;
+    in property <bool> single;
     // The next page covers the current one, from the top down.
-    in property <bool> live-replace;
-    in property <string> live-message;
+    in property <bool> replace;
+    in property <string> message;
     // What to do next, while the music waits.
-    in property <string> live-hint;
+    in property <string> hint;
     // How much is left of the time before the music turns the page, from 1 to
     // 0.
     in property <float> countdown;
@@ -290,5 +298,7 @@ export global App {
     in property <length> countdown-length;
     // How far the pages will move.
     in property <length> countdown-way;
-    callback turn(bool);
+    callback turn(forward: bool);
+    callback leave();
+    callback exit();
 }

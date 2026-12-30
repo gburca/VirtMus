@@ -1,4 +1,4 @@
-import { App, PageView } from "state.slint";
+import { Stage, PageView } from "state.slint";
 
 component PageBox inherits Rectangle {
     in property <PageView> page;
@@ -77,7 +77,7 @@ component Sheet inherits Rectangle {
     }
 }
 
-export component Live inherits Rectangle {
+component Live inherits Rectangle {
     // The mouse is in use: show the pointer and a way out that needs no
     // keyboard.
     property <bool> mouse-active;
@@ -87,16 +87,16 @@ export component Live inherits Rectangle {
     property <bool> mouse-moved;
 
     // The strip slides under the window; only this one value is animated.
-    property <length> shown: App.offset;
+    property <length> shown: Stage.offset;
     animate shown {
-        duration: App.turn-time;
+        duration: Stage.turn-time;
         easing: cubic-bezier(0, 0.8, 1, 0.8);
     }
-    property <bool> vertical: App.live-vertical;
+    property <bool> vertical: Stage.vertical;
     // Keep the mark for a whole page on the screen.
-    property <length> mark-y: App.live-replace
-        ? min(App.mark, turned.height - 3px) : App.mark;
-    property <bool> on-side: App.live-rotation == 1 || App.live-rotation == 3;
+    property <length> mark-y: Stage.replace
+        ? min(Stage.mark, turned.height - 3px) : Stage.mark;
+    property <bool> on-side: Stage.rotation == 1 || Stage.rotation == 3;
 
     background: black;
     clip: true;
@@ -107,9 +107,9 @@ export component Live inherits Rectangle {
         height: root.on-side ? root.width : root.height;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        transform-rotation: App.live-rotation * 90deg;
+        transform-rotation: Stage.rotation * 90deg;
         clip: true;
-        for page in App.live-replace ? App.pages : []: Sheet {
+        for page in Stage.replace ? Stage.pages : []: Sheet {
             x: 0;
             y: 0;
             width: 100%;
@@ -117,24 +117,24 @@ export component Live inherits Rectangle {
             page: page;
             part: (root.shown - page.start) / turned.height;
         }
-        for page in App.live-replace ? [] : App.pages: PageBox {
+        for page in Stage.replace ? [] : Stage.pages: PageBox {
             x: page.x - (root.vertical ? 0px : root.shown);
             y: page.y - (root.vertical ? root.shown : 0px);
             width: page.width;
             height: page.height;
             page: page;
             vertical: root.vertical;
-            separator: !App.live-single;
+            separator: !Stage.single;
         }
-        if App.mark >= 0px && !App.live-single: Rectangle {
-            x: root.vertical ? 0px : App.mark;
+        if Stage.mark >= 0px && !Stage.single: Rectangle {
+            x: root.vertical ? 0px : Stage.mark;
             y: root.vertical ? root.mark-y : 0px;
             width: root.vertical ? 15px : 3px;
             height: root.vertical ? 3px : 15px;
             background: blue;
         }
-        if App.mark >= 0px && !App.live-single: Rectangle {
-            x: root.vertical ? parent.width - 15px : App.mark;
+        if Stage.mark >= 0px && !Stage.single: Rectangle {
+            x: root.vertical ? parent.width - 15px : Stage.mark;
             y: root.vertical ? root.mark-y : parent.height - 15px;
             width: root.vertical ? 15px : 3px;
             height: root.vertical ? 3px : 15px;
@@ -142,9 +142,9 @@ export component Live inherits Rectangle {
         }
         // Ends at the blue mark and shrinks towards it, along the bottom, or
         // the right side if pages are below each other.
-        if App.countdown > 0: Rectangle {
-            property <length> long: App.countdown * App.countdown-length;
-            property <length> end: min(App.countdown-way,
+        if Stage.countdown > 0: Rectangle {
+            property <length> long: Stage.countdown * Stage.countdown-length;
+            property <length> end: min(Stage.countdown-way,
                 root.vertical ? parent.height : parent.width);
             x: root.vertical ? parent.width - self.width
                 : self.end - self.long;
@@ -154,7 +154,7 @@ export component Live inherits Rectangle {
             height: root.vertical ? self.long : 15px;
             background: #2f7dc880;
         }
-        if App.live-hint != "": Rectangle {
+        if Stage.hint != "": Rectangle {
             y: parent.height - self.height - 40px;
             width: min(parent.width - 40px, hint.preferred-width + 48px);
             height: hint.height + 28px;
@@ -163,15 +163,15 @@ export component Live inherits Rectangle {
 
             hint := Text {
                 width: parent.width - 48px;
-                text: App.live-hint;
+                text: Stage.hint;
                 color: white;
                 font-size: 18px;
                 wrap: word-wrap;
                 horizontal-alignment: center;
             }
         }
-        if App.live-message != "": Text {
-            text: App.live-message;
+        if Stage.message != "": Text {
+            text: Stage.message;
             color: white;
             font-size: 18px;
         }
@@ -182,7 +182,7 @@ export component Live inherits Rectangle {
         // Act on press, not release: a foot pedal may be held down.
         pointer-event(e) => {
             if e.kind == PointerEventKind.down {
-                App.turn(e.button == PointerEventButton.left);
+                Stage.turn(e.button == PointerEventButton.left);
             }
             if e.kind == PointerEventKind.move {
                 if root.mouse-active {
@@ -227,7 +227,50 @@ export component Live inherits Rectangle {
         }
 
         leave-area := TouchArea {
-            clicked => { App.command("leave-live"); }
+            clicked => { Stage.leave(); }
+        }
+    }
+}
+
+export component LiveWindow inherits Window {
+    title: "VirtMus - Music";
+    icon: @image-url("icons/virtmus-48.png");
+    preferred-width: 1000px;
+    preferred-height: 700px;
+    background: black;
+    default-font-size: 13px;
+
+    callback key(text: string, repeat: bool) -> bool;
+    callback resized();
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+    forward-focus: keys;
+
+    // Without this, macOS shows a menu that quits without asking to save.
+    MenuBar {
+        visible: Platform.os == OperatingSystemType.macos;
+
+        Menu {
+            title: "File";
+
+            MenuItem {
+                title: "Exit";
+                role: MenuItemRole.quit;
+                activated => { Stage.exit(); }
+            }
+        }
+    }
+
+    keys := FocusScope {
+        width: 100%;
+        height: 100%;
+        capture-key-pressed(e) => {
+            root.key(e.text, e.repeat) ? accept : reject
+        }
+
+        Live {
+            width: 100%;
+            height: 100%;
         }
     }
 }

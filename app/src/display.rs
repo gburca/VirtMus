@@ -1,21 +1,21 @@
 //! Choosing the display that shows the music.
 
-use crate::{with_state, App, State};
+use crate::{with_state, App, LiveWindow, State};
 use slint::winit_030::{
     winit::{
-        dpi::LogicalPosition,
+        event::WindowEvent,
         monitor::MonitorHandle,
         window::{Fullscreen, Window},
     },
-    WinitWindowAccessor,
+    EventResult, WinitWindowAccessor,
 };
-use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer};
 use std::time::Duration;
 
 /// Which display to perform on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Target {
-    /// The one the window is on.
+    /// The one the main window is on.
     #[default]
     Same,
     /// Any other, if there is one.
@@ -30,13 +30,18 @@ struct Display {
     monitor: MonitorHandle,
 }
 
-/// What the options offer, and the way back from another display.
 #[derive(Default)]
 pub struct Displays {
+    /// What the options offer.
     choices: Vec<Target>,
-    /// Where the window was before it moved to another display.
-    home: Option<LogicalPosition<f64>>,
-    going_home: Timer,
+    /// How many music windows are on their way out.
+    closing: u32,
+}
+
+impl Displays {
+    pub fn closing(&self) -> bool {
+        self.closing > 0
+    }
 }
 
 impl Target {
@@ -57,14 +62,15 @@ impl Target {
         }
     }
 
-    /// The display to move to. `None` if the window can stay where it is.
+    /// The display to use. If the wanted one isn't there, stay on the
+    /// current one, which Wayland may not know.
     fn choose(&self, names: &[&str], current: Option<usize>) -> Option<usize> {
         let wanted = match self {
             Self::Same => None,
             Self::Other => (0..names.len()).find(|i| Some(*i) != current),
             Self::Named(name) => names.iter().position(|n| n == name),
         };
-        wanted.filter(|i| Some(*i) != current)
+        wanted.or(current)
     }
 }
 
@@ -144,15 +150,9 @@ fn animating() -> bool {
     false
 }
 
-fn position(window: &Window) -> Option<LogicalPosition<f64>> {
-    let at = window.outer_position().ok()?;
-    Some(at.to_logical(window.scale_factor()))
-}
-
-/// The display to move the window to, if it has to move.
-fn other_monitor(window: &Window, target: &Target) -> Option<MonitorHandle> {
-    let displays = displays(window);
-    let current = window.current_monitor();
+fn chosen_monitor(main: &Window, target: &Target) -> Option<MonitorHandle> {
+    let displays = displays(main);
+    let current = main.current_monitor();
     let current = displays
         .iter()
         .position(|d| Some(&d.monitor) == current.as_ref());
@@ -161,68 +161,114 @@ fn other_monitor(window: &Window, target: &Target) -> Option<MonitorHandle> {
     Some(displays[chosen].monitor.clone())
 }
 
+/// Put a new window in the middle of a display.
+fn place(window: &slint::Window, monitor: &MonitorHandle) {
+    const SIZE: (f64, f64) = (1000.0, 700.0);
+    let scale = monitor.scale_factor();
+    let at = monitor.position().to_logical::<f64>(scale);
+    let size = monitor.size().to_logical::<f64>(scale);
+    let at = slint::LogicalPosition::new(
+        (at.x + (size.width - SIZE.0) / 2.0) as f32,
+        (at.y + (size.height - SIZE.1) / 2.0) as f32,
+    );
+    if cfg!(target_os = "macos") {
+        window.set_position(at);
+    } else {
+        // These count pixels, which may differ between displays.
+        window.set_position(at.to_physical(scale as f32));
+    }
+}
+
+/// Close a music window, once macOS has finished leaving full-screen. If it
+/// went away during the animation, it could leave an empty desktop behind.
+fn close(window: LiveWindow, ticks: u32) {
+    const EVERY: Duration = Duration::from_millis(250);
+    const EARLIEST: u32 = 4;
+    const LATEST: u32 = 20;
+    let wait = cfg!(target_os = "macos")
+        && (ticks < EARLIEST || (animating() && ticks < LATEST));
+    if wait {
+        return Timer::single_shot(EVERY, move || close(window, ticks + 1));
+    }
+    let _ = window.hide();
+    with_state(|s| {
+        s.displays.closing -= 1;
+        let ui = s.ui();
+        if s.live.is_none() {
+            ui.window().with_winit_window(Window::focus_window);
+            ui.invoke_focus_tree();
+        }
+    });
+}
+
 impl State {
-    /// Fill the display that is meant for the music. Slint can't choose one,
-    /// so ask winit. Slint notices by itself, and gets confused if it's told
-    /// as well.
-    pub fn enter_fullscreen(&mut self) {
-        let ui = self.ui();
-        self.displays.going_home.stop();
+    fn live_monitor(&self) -> Option<MonitorHandle> {
         let target = &self.settings.live_display;
-        let home = ui.window().with_winit_window(|w| {
-            let monitor = other_monitor(w, target);
-            let home = monitor.as_ref().and_then(|_| position(w));
-            w.set_fullscreen(Some(Fullscreen::Borderless(monitor)));
-            home
-        });
-        match home {
-            Some(home) => self.displays.home = self.displays.home.or(home),
-            // The window doesn't exist yet.
-            None => ui.window().set_fullscreen(true),
-        }
-    }
-
-    pub fn leave_fullscreen(&mut self) {
         let ui = self.ui();
-        let window = ui.window();
-        let left = window.with_winit_window(|w| w.set_fullscreen(None));
-        if left.is_none() {
-            window.set_fullscreen(false);
-        }
-        // The other systems do this themselves, or don't allow it.
-        if cfg!(target_os = "macos") {
-            self.go_home();
-        } else {
-            self.displays.home = None;
-        }
+        let chosen = |w: &Window| chosen_monitor(w, target);
+        ui.window().with_winit_window(chosen).flatten()
     }
 
-    /// Move the window back to where it was, once macOS has finished leaving
-    /// full-screen. If the window is moved during the animation, it can't
-    /// become full-screen the next time.
-    fn go_home(&mut self) {
-        const EVERY: Duration = Duration::from_millis(250);
-        const EARLIEST: u32 = 4;
-        const LATEST: u32 = 20;
-        let Some(home) = self.displays.home else {
-            return;
-        };
-        let mut ticks = 0;
-        let step = move || {
-            ticks += 1;
-            if ticks < EARLIEST || (animating() && ticks < LATEST) {
+    /// Show the music window, on the display that is meant for it.
+    pub fn show_stage(&mut self) {
+        let Some(live) = &self.live else { return };
+        let stage = live.window.clone_strong();
+        if let Some(monitor) = self.live_monitor() {
+            place(stage.window(), &monitor);
+        }
+        // Draw the pages again with the right number of pixels, once Slint
+        // knows about it.
+        stage.window().on_winit_window_event(|_, event| {
+            if let WindowEvent::ScaleFactorChanged { .. } = event {
+                Timer::single_shot(Duration::ZERO, || {
+                    with_state(State::live_layout);
+                });
+            }
+            EventResult::Propagate
+        });
+        if let Err(e) = stage.show() {
+            self.leave_live();
+            return self.message(&e.to_string());
+        }
+        let windowed = self.windowed;
+        let ui = self.ui();
+        // It takes a moment until the window exists. When VirtMus starts with
+        // the music, so does the main window, which tells the displays.
+        let _ = slint::spawn_local(async move {
+            let _ = ui.window().winit_window().await;
+            let Ok(window) = stage.window().winit_window().await else {
+                return;
+            };
+            let mut wanted = false;
+            let mut monitor = None;
+            with_state(|s| {
+                wanted = s.live.as_ref().is_some_and(|l| {
+                    std::ptr::eq(l.window.window(), stage.window())
+                });
+                monitor = s.live_monitor();
+            });
+            if !wanted {
                 return;
             }
-            with_state(|s| {
-                s.displays.home = None;
-                s.displays.going_home.stop();
-                s.ui()
-                    .window()
-                    .with_winit_window(|w| w.set_outer_position(home));
-            });
-        };
-        let timer = &self.displays.going_home;
-        timer.start(TimerMode::Repeated, EVERY, step);
+            // Slint can't choose the display, so ask winit.
+            if !windowed {
+                window.set_fullscreen(Some(Fullscreen::Borderless(monitor)));
+            }
+            window.focus_window();
+            with_state(State::live_layout);
+        });
+    }
+
+    pub fn close_stage(&mut self, stage: LiveWindow) {
+        self.displays.closing += 1;
+        let full = stage.window().with_winit_window(|w| {
+            let full = w.fullscreen().is_some();
+            w.set_fullscreen(None);
+            full
+        });
+        let ticks = if full == Some(true) { 0 } else { u32::MAX };
+        // Not now, because the window may be handling the key that closes it.
+        Timer::single_shot(Duration::ZERO, move || close(stage, ticks));
     }
 
     /// Offer the displays that are there now. The chosen one stays, even if
@@ -270,20 +316,21 @@ mod tests {
         let names = ["Laptop", "TV", "TV (2)"];
         let one = |n: &str| Target::Named(n.into());
         for (target, current, expected) in [
-            (Target::Same, Some(1), None),
+            (Target::Same, Some(1), Some(1)),
             (Target::Other, Some(0), Some(1)),
             (Target::Other, Some(1), Some(0)),
             (one("TV (2)"), Some(0), Some(2)),
             // Already there.
-            (one("TV"), Some(1), None),
+            (one("TV"), Some(1), Some(1)),
             // Not connected.
-            (one("Projector"), Some(0), None),
+            (one("Projector"), Some(0), Some(0)),
             // Wayland may not know where the window is.
             (one("Laptop"), None, Some(0)),
+            (Target::Same, None, None),
         ] {
             assert_eq!(target.choose(&names, current), expected, "{target:?}");
         }
-        assert_eq!(Target::Other.choose(&["Laptop"], Some(0)), None);
+        assert_eq!(Target::Other.choose(&["Laptop"], Some(0)), Some(0));
     }
 
     #[test]
