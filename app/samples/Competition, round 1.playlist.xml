@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PlayList version="4.30">
+  <Name>Competition, round 1</Name>
+  <Tags>competition</Tags>
+  <SongFiles>
+    <file relative="Beethoven/Sonata No 5 I.song.xml">Beethoven/Sonata No 5 I.song.xml</file>
+    <file relative="Chopin/Etude Op 10 No 1.song.xml">Chopin/Etude Op 10 No 1.song.xml</file>
+    <file relative="Chopin/Etude Op 10 No 5.song.xml">Chopin/Etude Op 10 No 5.song.xml</file>
+    <file relative="Liszt/Ballade No 2.song.xml">Liszt/Ballade No 2.song.xml</file>
+  </SongFiles>
+</PlayList>

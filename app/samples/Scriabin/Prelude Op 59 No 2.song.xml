@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<song version="4.30">
+  <Name>Prelude, Op. 59/2</Name>
+  <Tags>recital</Tags>
+  <Pages>
+    <page>
+      <sourceFile pageNum="0" relative="Prelude Op 59 No 2.pdf">Prelude Op 59 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="1" relative="Prelude Op 59 No 2.pdf">Prelude Op 59 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="2" relative="Prelude Op 59 No 2.pdf">Prelude Op 59 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+  </Pages>
+</song>

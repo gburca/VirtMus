@@ -39,6 +39,11 @@ Only do this for a copy from <https://github.com/gburca/VirtMus/releases>.
 
 ### First steps
 
+The first time, VirtMus offers some sample music: nine piano pieces and four playlists. It goes into a new
+`VirtMus` folder in your Documents. Press F5 to show the selected song, or F6 to play along with its
+recording. *Help > Add Sample Music* adds it later. All of it is in the public domain; its
+[README.txt](app/samples/README.txt) says where it comes from.
+
 Choose the folders with your playlists and songs in *File > Open Music Folder*. If you have used
 VirtMus 4 or older, see [Coming from the Java version](#coming-from-the-java-version).
 

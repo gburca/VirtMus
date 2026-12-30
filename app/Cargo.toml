@@ -26,6 +26,8 @@ slint = { version = "~1.19.1", default-features = false, features = [
     "raw-window-handle-06", # to attach file dialogs to the window
 ] }
 keepawake = "0.6"
+# The Documents folder, for the sample music
+dirs = "7"
 open = "5"
 # Page turns from MIDI devices
 midir = "0.11"

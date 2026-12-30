@@ -674,6 +674,11 @@ export component MainWindow inherits Window {
             }
 
             MenuItem {
+                title: "Add Sample Music";
+                activated => { App.command("samples"); }
+            }
+
+            MenuItem {
                 title: "Check for New Version…";
                 activated => { App.command("update"); }
             }

@@ -13,6 +13,7 @@ mod midi;
 mod pages;
 mod play;
 mod repair;
+mod samples;
 mod settings;
 mod stats;
 mod tree;
@@ -723,10 +724,7 @@ fn run() -> Result<()> {
             if !files.is_empty() {
                 s.open_arguments(files);
             } else if s.settings.song_dir.as_os_str().is_empty() {
-                s.message(
-                    "Welcome to VirtMus.\n\nPlease choose the folders with \
-                     your playlists and songs in File > Open Music Folder.",
-                );
+                s.welcome();
             }
             if live {
                 s.command("go-live");

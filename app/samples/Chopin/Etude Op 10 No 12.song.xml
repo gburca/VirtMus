@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<song version="4.30">
+  <Name>Étude in C minor, Op. 10/12</Name>
+  <Tags>études recital</Tags>
+  <Track>
+    <sourceFile relative="Etude Op 10 No 12.m4a">Etude Op 10 No 12.m4a</sourceFile>
+    <turn time="24" page="2"/>
+    <turn time="52.1" page="3"/>
+    <turn time="72.8" page="4"/>
+    <turn time="99.5" page="5"/>
+    <turn time="131.4" page="6"/>
+  </Track>
+  <Pages>
+    <page>
+      <sourceFile pageNum="0" relative="Etude Op 10 No 12.pdf">Etude Op 10 No 12.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+      <annotationSVG width="1920" height="2717">&lt;svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="1920" height="2717"&gt;
+&lt;rect x="517.8182" y="433.45456" width="197.81824" height="40.727264" rx="4.3636365" ry="4.3636365" style="fill:rgb(255,225,0); stroke:none; opacity:0.45;"/&gt;
+&lt;rect x="1024" y="1399.2728" width="128" height="40.727173" rx="4.3636365" ry="4.3636365" style="fill:rgb(255,225,0); stroke:none; opacity:0.45;"/&gt;
+&lt;path d="M1132.1022 1868.752 Q1143.2454 1873.3119 1147.89 1876.6 Q1152.5333 1879.8933 1155.94 1883.98 Q1159.3522 1888.0746 1161.3 1892.7 Q1163.247 1897.3275 1163.6 1902.19 Q1163.9523 1907.0514 1162.68 1911.83 Q1161.4097 1916.6132 1158.59 1921 Q1155.773 1925.3875 1151.59 1929.09 Q1147.3986 1932.7986 1142.11 1935.58 Q1136.8229 1938.3568 1130.78 1940.02 Q1124.7286 1941.6924 1118.31 1942.14 Q1111.8998 1942.5787 1105.54 1941.76 Q1099.1716 1940.9491 1093.27 1938.92 Q1087.3757 1936.9003 1082.33 1933.79 Q1077.2861 1930.6874 1073.43 1926.7 Q1069.5684 1922.7085 1067.15 1918.09 Q1064.7354 1913.4777 1063.92 1908.54 Q1063.1133 1903.5936 1063.97 1898.65 Q1064.8204 1893.6991 1067.29 1889.07 Q1069.7576 1884.4406 1073.69 1880.43 Q1077.6143 1876.4248 1082.75 1873.3 Q1087.8882 1870.1803 1093.9 1868.15 Q1099.9172 1866.1211 1106.42 1865.32 Q1112.9225 1864.5209 1119.49 1865.01 Q1126.0579 1865.4928 1132.26 1867.24 Q1138.4661 1868.9832 1143.9 1871.88 L1149.334 1874.773" style="fill:none; stroke:rgb(220,30,30); stroke-width:5.818182; stroke-linecap:round; stroke-linejoin:round; opacity:1;"/&gt;
+&lt;text x="500.36365" y="331.92728" style="font-family:sans-serif; font-size:52.36364px; fill:rgb(220,30,30); stroke:none; opacity:1;"&gt;G&lt;tspan style="baseline-shift:super; font-size:65%;"&gt;7&lt;/tspan&gt;&lt;/text&gt;
+&lt;text x="250.18182" y="1766.4" style="font-family:sans-serif; font-size:46.545456px; fill:rgb(220,30,30); stroke:none; opacity:1;"&gt;Cm&lt;/text&gt;
+&lt;/svg&gt;</annotationSVG>
+    </page>
+    <page>
+      <sourceFile pageNum="1" relative="Etude Op 10 No 12.pdf">Etude Op 10 No 12.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="2" relative="Etude Op 10 No 12.pdf">Etude Op 10 No 12.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="3" relative="Etude Op 10 No 12.pdf">Etude Op 10 No 12.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="4" relative="Etude Op 10 No 12.pdf">Etude Op 10 No 12.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="5" relative="Etude Op 10 No 12.pdf">Etude Op 10 No 12.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+  </Pages>
+</song>

@@ -142,6 +142,7 @@ impl State {
             }
             "inkscape" => self.browse("https://inkscape.org/"),
             "help" => self.browse("http://virtmus.com/"),
+            "samples" => self.add_samples(),
             "update" => self.check_for_update(),
             "about" => {
                 self.show_dialog(
@@ -1314,7 +1315,7 @@ impl State {
 
     // ---- Options
 
-    fn show_options(&mut self) {
+    pub fn show_options(&mut self) {
         let ui = self.ui();
         let g = ui.global::<App>();
         let text = |p: &std::path::Path| {

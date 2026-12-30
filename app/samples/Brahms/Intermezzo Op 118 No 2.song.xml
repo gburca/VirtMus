@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<song version="4.30">
+  <Name>Intermezzo in A, Op. 118/2</Name>
+  <Tags>recital encores</Tags>
+  <Pages>
+    <page>
+      <sourceFile pageNum="0" relative="Intermezzo Op 118 No 2.pdf">Intermezzo Op 118 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="1" relative="Intermezzo Op 118 No 2.pdf">Intermezzo Op 118 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="2" relative="Intermezzo Op 118 No 2.pdf">Intermezzo Op 118 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="3" relative="Intermezzo Op 118 No 2.pdf">Intermezzo Op 118 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+  </Pages>
+</song>

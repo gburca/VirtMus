@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<song version="4.30">
+  <Name>Étude in A minor, Op. 10/2</Name>
+  <Tags>études</Tags>
+  <Pages>
+    <page>
+      <sourceFile pageNum="0" relative="Etude Op 10 No 2.pdf">Etude Op 10 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="1" relative="Etude Op 10 No 2.pdf">Etude Op 10 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="2" relative="Etude Op 10 No 2.pdf">Etude Op 10 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="3" relative="Etude Op 10 No 2.pdf">Etude Op 10 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="4" relative="Etude Op 10 No 2.pdf">Etude Op 10 No 2.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+  </Pages>
+</song>

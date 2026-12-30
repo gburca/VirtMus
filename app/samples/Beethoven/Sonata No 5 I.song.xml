@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<song version="4.30">
+  <Name>Sonata No. 5, Op. 10/1: I</Name>
+  <Tags>recital competition</Tags>
+  <Pages>
+    <page>
+      <sourceFile pageNum="0" relative="Sonata No 5 I.pdf">Sonata No 5 I.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="1" relative="Sonata No 5 I.pdf">Sonata No 5 I.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="2" relative="Sonata No 5 I.pdf">Sonata No 5 I.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="3" relative="Sonata No 5 I.pdf">Sonata No 5 I.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="4" relative="Sonata No 5 I.pdf">Sonata No 5 I.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="5" relative="Sonata No 5 I.pdf">Sonata No 5 I.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+    <page>
+      <sourceFile pageNum="6" relative="Sonata No 5 I.pdf">Sonata No 5 I.pdf</sourceFile>
+      <rotation>Clockwise_0</rotation>
+    </page>
+  </Pages>
+</song>

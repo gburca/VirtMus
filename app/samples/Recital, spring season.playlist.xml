@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PlayList version="4.30">
+  <Name>Recital, spring season</Name>
+  <Tags>recital</Tags>
+  <SongFiles>
+    <file relative="Chopin/Etude Op 10 No 12.song.xml">Chopin/Etude Op 10 No 12.song.xml</file>
+    <file relative="Beethoven/Sonata No 5 I.song.xml">Beethoven/Sonata No 5 I.song.xml</file>
+    <file relative="Brahms/Intermezzo Op 118 No 2.song.xml">Brahms/Intermezzo Op 118 No 2.song.xml</file>
+    <file relative="Scriabin/Prelude Op 59 No 2.song.xml">Scriabin/Prelude Op 59 No 2.song.xml</file>
+    <file relative="Liszt/Ballade No 2.song.xml">Liszt/Ballade No 2.song.xml</file>
+  </SongFiles>
+</PlayList>
