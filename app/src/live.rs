@@ -100,6 +100,7 @@ impl State {
             along,
             _awake: awake.ok(),
         });
+        self.update_midi();
 
         // Measuring reads every file, so do it in the background, several
         // songs at a time.
@@ -166,6 +167,7 @@ impl State {
         if self.live.take().is_none() {
             return;
         }
+        self.update_midi();
         self.queue.set_wanted(Purpose::Live, vec![]);
         let ui = self.ui();
         let g = ui.global::<App>();
@@ -288,6 +290,7 @@ impl State {
         if self.press_play() {
             return;
         }
+        self.hint("");
         let Some(live) = &self.live else { return };
         let next = live.strip.turn(live.pos, live.step, forward);
         if let Some(pos) = next.and_then(|pos| self.turned_by_hand(pos)) {

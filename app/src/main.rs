@@ -8,6 +8,7 @@ mod draw;
 mod files;
 mod layout;
 mod live;
+mod midi;
 mod pages;
 mod play;
 mod repair;
@@ -200,6 +201,7 @@ pub struct State {
     dropped: Vec<PathBuf>,
     drop_timer: Timer,
     usage: usage::Usage,
+    midi: midi::Midi,
 }
 
 impl State {
@@ -376,12 +378,14 @@ impl State {
         g.set_progress(0.0);
         g.set_dialog(kind);
         g.set_dialog_serial(g.get_dialog_serial() + 1);
+        self.update_midi();
     }
 
     pub fn close_dialog(&mut self) {
         let ui = self.ui();
         ui.global::<App>().set_dialog(Dialog::None);
         ui.invoke_focus_tree();
+        self.update_midi();
     }
 
     /// Ask something. The answer is the number of the button, or -1 if the
@@ -558,6 +562,11 @@ fn connect(ui: &MainWindow) {
         new
     });
     g.on_end_text(|keep| with_state(|s| s.end_text(keep)));
+    g.on_midi_learn(|forward| with_state(|s| s.learn_midi(forward)));
+    g.on_midi_clear(|forward| with_state(|s| s.clear_midi(forward)));
+    g.on_midi_choose(|device, channel| {
+        with_state(|s| s.choose_midi(device as usize, channel as usize));
+    });
     g.on_set_scroll_amount(|p| with_state(|s| s.set_scroll_amount(p)));
     ui.on_resized(|| {
         with_state(|s| {
@@ -682,6 +691,7 @@ fn run() -> Result<()> {
         dropped: vec![],
         drop_timer: Timer::default(),
         usage,
+        midi: midi::Midi::default(),
     };
     g.set_playlist_rows(ModelRc::from(state.trees[0].rows.clone()));
     g.set_tag_rows(ModelRc::from(state.trees[1].rows.clone()));

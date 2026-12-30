@@ -1,5 +1,6 @@
 //! Options that are remembered, in a small text file of `name=value` lines.
 
+use crate::midi::{self, Device, Signal};
 use crate::usage::Upload;
 use std::path::PathBuf;
 use virtmus_core::{model, Result};
@@ -34,6 +35,9 @@ pub struct Settings {
     pub open: [bool; 5],
     /// Pen, highlighter, line, rectangle, text.
     pub brushes: [ToolBrush; 5],
+
+    /// Turning pages with MIDI.
+    pub midi: midi::Options,
 
     /// Look for new versions.
     pub check_updates: bool,
@@ -93,6 +97,7 @@ impl Default for Settings {
                     size: 22.0,
                 },
             ],
+            midi: midi::Options::default(),
             check_updates: true,
             update_url: String::new(),
             update_checked: 0,
@@ -178,6 +183,13 @@ impl Settings {
                         }
                     }
                 }
+                "midi_device" => s.midi.device = Device::from_setting(value),
+                "midi_channel" => {
+                    let channel = value.parse().ok();
+                    s.midi.channel = channel.filter(|c| (1..=16).contains(c));
+                }
+                "midi_forward" => s.midi.forward = value.parse().ok(),
+                "midi_back" => s.midi.back = value.parse().ok(),
                 "check_updates" => s.check_updates = value == "true",
                 "update_url" => s.update_url = value.into(),
                 "update_checked" => s.update_checked = num.unwrap_or(0),
@@ -208,9 +220,11 @@ impl Settings {
         format!(
             "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\n\
              scroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\n\
-             brushes={}\ncheck_updates={}\nupdate_url={}\nupdate_checked={}\n\
-             skip_version={}\nupload_stats={}\nstats_url={}\ninstall_id={}\n\
-             app_version={}\nprev_version={}\nlaunches={}\n",
+             brushes={}\nmidi_device={}\nmidi_channel={}\nmidi_forward={}\n\
+             midi_back={}\ncheck_updates={}\nupdate_url={}\n\
+             update_checked={}\nskip_version={}\nupload_stats={}\n\
+             stats_url={}\ninstall_id={}\napp_version={}\nprev_version={}\n\
+             launches={}\n",
             self.playlist_dir.display(),
             self.song_dir.display(),
             self.svg_editor.display(),
@@ -220,6 +234,10 @@ impl Settings {
             join(self.layout.iter().map(f32::to_string).collect()),
             join(self.open.iter().map(bool::to_string).collect()),
             join(brushes.collect()),
+            self.midi.device.to_setting(),
+            self.midi.channel.unwrap_or(0),
+            Signal::to_setting(self.midi.forward),
+            Signal::to_setting(self.midi.back),
             self.check_updates,
             self.update_url,
             self.update_checked,
@@ -257,6 +275,12 @@ mod tests {
             scroll_vertical: true,
             layout: [1.5, 2.0, 0.25, 0.75],
             open: [true, false, true, false, true],
+            midi: midi::Options {
+                device: Device::Named("My = piano".into()),
+                channel: Some(16),
+                forward: Some(Signal::Controller(67)),
+                back: None,
+            },
             check_updates: false,
             update_checked: 20_000,
             skip_version: "5.1".into(),

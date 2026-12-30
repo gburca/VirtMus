@@ -75,6 +75,45 @@ component PathRow inherits HorizontalLayout {
     }
 }
 
+// What a direction is turned with.
+component MidiRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> message;
+    in property <bool> forward;
+    in property <bool> learning;
+    spacing: 8px;
+
+    Rectangle {
+        width: 130px;
+    }
+
+    Label {
+        width: 60px;
+        text: root.label;
+    }
+
+    Label {
+        width: 220px;
+        text: root.message;
+        color: root.learning ? #c04000 : Theme.text;
+        overflow: elide;
+    }
+
+    Button {
+        text: root.learning ? "Stop" : "Learn";
+        clicked => { App.midi-learn(root.forward); }
+    }
+
+    Button {
+        text: "Clear";
+        clicked => { App.midi-clear(root.forward); }
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}
+
 component Options inherits VerticalLayout {
     padding: 16px;
     spacing: 10px;
@@ -188,6 +227,90 @@ component Options inherits VerticalLayout {
 
         Label {
             text: "Use \"0\" to scroll one page at a time.";
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Label {
+            width: 130px;
+            text: "MIDI page turns";
+        }
+
+        ComboBox {
+            width: 250px;
+            model: App.midi-devices;
+            current-index <=> App.midi-device;
+            selected => {
+                App.midi-choose(self.current-index, App.midi-channel);
+            }
+        }
+
+        Label {
+            text: "Channel";
+        }
+
+        ComboBox {
+            width: 90px;
+            model: [
+                "Any",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "8",
+                "9",
+                "10",
+                "11",
+                "12",
+                "13",
+                "14",
+                "15",
+                "16",
+            ];
+            current-index <=> App.midi-channel;
+            selected => {
+                App.midi-choose(App.midi-device, self.current-index);
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    MidiRow {
+        label: "Forward";
+        message: App.midi-forward;
+        forward: true;
+        learning: App.midi-learning == 1;
+    }
+
+    MidiRow {
+        label: "Back";
+        message: App.midi-back;
+        forward: false;
+        learning: App.midi-learning == 2;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Rectangle {
+            width: 130px;
+        }
+
+        Label {
+            text: App.midi-warning != "" ? App.midi-warning
+                : App.midi-heard != "" ? App.midi-heard
+                : "Nothing received yet.";
+            color: App.midi-warning != "" ? #c04000 : Theme.dim;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
         }
     }
 
@@ -326,7 +449,14 @@ export component Dialogs inherits Rectangle {
                     font-weight: 600;
                 }
             }
-            if App.dialog == Dialog.options: Options { }
+            // Scrolls if the window is too low for all of them.
+            if App.dialog == Dialog.options: ScrollView {
+                height: min(options.preferred-height, root.height - 110px);
+
+                options := Options {
+                    width: parent.visible-width;
+                }
+            }
             if App.dialog == Dialog.message || App.dialog == Dialog.input
                 || App.dialog == Dialog.turns
                 || App.dialog == Dialog.progress

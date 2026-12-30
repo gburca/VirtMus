@@ -27,6 +27,8 @@ slint = { version = "~1.19.1", default-features = false, features = [
 ] }
 keepawake = "0.6"
 open = "5"
+# Page turns from MIDI devices
+midir = "0.11"
 # Music to play along with
 rodio = { version = "0.23", default-features = false, features = [
     "playback", "mp3", "mp4", "symphonia-alac", "wav", "symphonia-aiff", "flac", "vorbis",

@@ -58,6 +58,16 @@ Select a playlist, song or page and press F5 (*Go Live*). A playlist plays all i
 The red lines separate pages. What is at the blue marks moves to the edge at the next turn.
 *Tools > Options* has the scroll amount and direction, and the orientation of the screen.
 
+### MIDI pedals and keys
+
+*Tools > Options* can also turn pages with a pedal, key or button of a MIDI instrument. Press *Learn* next to
+*Forward* or *Back*, and then the pedal or key. This fills in the device and the channel too. The line below
+shows what arrives. Controllers (most pedals), notes and program changes can be used. If the device is
+connected later, VirtMus finds it within a few seconds.
+
+VirtMus only listens, so the instrument still reacts to its pedal. Use one that you don't need for the
+music, such as the soft pedal, or a key that you never play.
+
 ## Playing along with a recording
 
 A song can have a recording that plays while you perform and turns the pages for you.
@@ -199,7 +209,7 @@ marked as a pre-release.
 
 ## Not tried yet
 
-Windows, Wayland (which can't receive dropped files), and touch screens.
+Windows, Wayland (which can't receive dropped files), touch screens, and MIDI with a real instrument.
 
 ## Licence
 

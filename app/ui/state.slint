@@ -237,6 +237,20 @@ export global App {
     in-out property <int> rotation;
     in-out property <int> scroll-percent: 100;
     in-out property <bool> scroll-vertical;
+    // Turning pages with MIDI. The channel is 0 for any.
+    in property <[string]> midi-devices;
+    in-out property <int> midi-device;
+    in-out property <int> midi-channel;
+    in property <string> midi-forward;
+    in property <string> midi-back;
+    // Waiting for a message: 1 for forward, 2 for back, or 0.
+    in property <int> midi-learning;
+    // The last message.
+    in property <string> midi-heard;
+    in property <string> midi-warning;
+    callback midi-learn(forward: bool);
+    callback midi-clear(forward: bool);
+    callback midi-choose(device: int, channel: int);
     in-out property <bool> check-updates;
     // Unanswered, yes, maybe later, never.
     in-out property <int> upload-stats;

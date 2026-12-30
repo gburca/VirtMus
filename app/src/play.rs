@@ -112,7 +112,7 @@ impl Along {
 }
 
 impl State {
-    fn hint(&self, text: &str) {
+    pub fn hint(&self, text: &str) {
         self.ui().global::<App>().set_live_hint(text.into());
     }
 

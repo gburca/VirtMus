@@ -1333,6 +1333,7 @@ impl State {
                 .unwrap_or(0) as i32,
         );
         g.set_check_updates(self.settings.check_updates);
+        self.start_midi_options();
         self.open_options();
     }
 
@@ -1397,6 +1398,7 @@ impl State {
             s.settings.scroll_vertical = g.get_scroll_vertical();
             g.set_scroll_amount(s.settings.scroll_percent);
             s.settings.check_updates = g.get_check_updates();
+            s.settings.midi = s.midi.draft.clone();
             s.set_upload(
                 Upload::ALL
                     .get(g.get_upload_stats() as usize)
