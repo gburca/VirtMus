@@ -69,6 +69,10 @@ The red lines separate pages. What is at the blue marks moves to the edge at the
 | Text | T | click where it should go, or on a text to change it |
 | Eraser | E | click or drag over marks to remove them whole |
 
+For chords, a text can have raised and lowered parts: `C^maj7`, `V_7`. They end at a space, or at the
+same sign again, as in `G^sus4^/D`. The buttons that appear while typing do this too, and have ♯, ♭ and ♮.
+Type `\^` or `\_` for the signs themselves, and `\` before a space to keep it in the raised part.
+
 The keys work after a click on the page or on a tool. Every tool remembers its own colour, size and
 opacity. Ctrl+Z (Cmd+Z on a Mac) undoes and Ctrl+Shift+Z does it again. All this also works on marks
 made with an SVG editor.

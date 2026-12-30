@@ -1,12 +1,13 @@
 //! What the mouse does on the page in the Annotations window: drawing,
 //! picking, erasing, typing.
 
-use crate::{settings::ToolBrush, App, State, Tool};
+use crate::{settings::ToolBrush, App, State, TextRange, Tool};
 use slint::{Color, ComponentHandle, Image, SharedPixelBuffer};
 use std::rc::Rc;
 use virtmus_core::{
     annot::{self, Annotation, Brush, Shape},
     marks::{Area, Change, Kind, Look, Marks},
+    notation::{self, Level, Parts},
 };
 
 type Point = (f32, f32);
@@ -157,14 +158,17 @@ impl State {
             color.green(),
             color.blue(),
         ]));
+        self.preview_text();
     }
 
     pub fn brush_resized(&mut self) {
         self.change_selected(Change::Size(self.brush().2 / self.editor.zoom));
+        self.preview_text();
     }
 
     pub fn brush_faded(&mut self) {
         self.change_selected(Change::Opacity(self.brush().1 / 100.0));
+        self.preview_text();
     }
 
     // ---- Marks
@@ -284,7 +288,10 @@ impl State {
     pub fn stop_drawing(&mut self) {
         self.deselect();
         self.editor.drawing = Drawing::default();
-        self.ui().global::<App>().set_typing(false);
+        let ui = self.ui();
+        let g = ui.global::<App>();
+        g.set_typing(false);
+        g.set_preview_visible(false);
         self.hide_stroke();
     }
 
@@ -572,7 +579,8 @@ impl State {
                 });
                 let (x, y, _, h) = marks.area(i);
                 self.show_draft(Some(Draft(marks.without(i))));
-                (text, (x, y + h / 2.0 - size * 0.6), Some((marks, i)))
+                let at = (x, y + h / 2.0 - size * 0.6);
+                (text.typed(), at, Some((marks, i)))
             }
             // The middle of the letters goes where the mouse is.
             None => (
@@ -590,6 +598,82 @@ impl State {
         g.set_mark_x(at.0);
         g.set_mark_y(at.1);
         g.set_typing(true);
+        self.preview_text();
+    }
+
+    /// Show how a text with raised or lowered parts will look.
+    pub fn preview_text(&self) {
+        let ui = self.ui();
+        let g = ui.global::<App>();
+        let picture = self
+            .editor
+            .drawing
+            .typing
+            .as_ref()
+            .and_then(|_| self.picture_of(Parts::parse(&g.get_typed())));
+        g.set_preview_visible(picture.is_some());
+        if let Some((image, w, h)) = picture {
+            g.set_preview(image);
+            g.set_preview_width(w);
+            g.set_preview_height(h);
+        }
+    }
+
+    /// The text as it will be on the page, and its size on screen.
+    fn picture_of(&self, text: Parts) -> Option<(Image, f32, f32)> {
+        if text.is_plain() || text.is_blank() {
+            return None;
+        }
+        let (rgb, opacity, size) = self.brush();
+        let brush = Brush {
+            rgb,
+            opacity: opacity / 100.0,
+            size,
+        };
+        let shape = Shape::Text {
+            at: (0.0, 0.0),
+            text,
+        };
+        let canvas = (100.0, 100.0);
+        let a = annot::add_shape(None, canvas, &shape, &brush).ok()?;
+        let marks = Marks::new(&a).ok().filter(|m| !m.is_empty())?;
+        let (_, _, w, h) = marks.area(0);
+        let scale = self.ui().window().scale_factor();
+        let b = marks.picture(0, scale.min(8192.0 / w.max(h)))?;
+        let pixels =
+            SharedPixelBuffer::clone_from_slice(&b.rgba, b.width, b.height);
+        Some((Image::from_rgba8_premultiplied(pixels), w, h))
+    }
+
+    /// One of the buttons for signs. Returns what's selected after it.
+    pub fn type_sign(&self, sign: &str, selected: &TextRange) -> TextRange {
+        let ui = self.ui();
+        let g = ui.global::<App>();
+        let typed = g.get_typed();
+        let (from, to) = (selected.from as usize, selected.to as usize);
+        if typed.get(from..to).is_none() {
+            return selected.clone();
+        }
+        let level = match sign {
+            "^" => Some(Level::Raised),
+            "_" => Some(Level::Lowered),
+            _ => None,
+        };
+        let (typed, (from, to)) = if let Some(level) = level {
+            notation::shift(&typed, (from, to), level)
+        } else {
+            let at = from + sign.len();
+            (
+                format!("{}{sign}{}", &typed[..from], &typed[to..]),
+                (at, at),
+            )
+        };
+        g.set_typed(typed.into());
+        self.preview_text();
+        TextRange {
+            from: from as i32,
+            to: to as i32,
+        }
     }
 
     pub fn commit_text(&mut self) {
@@ -604,13 +688,14 @@ impl State {
         let ui = self.ui();
         let g = ui.global::<App>();
         g.set_typing(false);
-        let text = g.get_typed().trim().to_string();
+        g.set_preview_visible(false);
+        let text = Parts::parse(&g.get_typed());
         let (rgb, opacity, size) = self.brush();
         match old {
             _ if !keep => self.show_draft(None),
-            None if text.is_empty() => {}
+            None if text.is_blank() => {}
             None => self.add(&Shape::Text { at, text }, "ShapeText"),
-            Some((marks, i)) if text.is_empty() => {
+            Some((marks, i)) if text.is_blank() => {
                 self.annotate_page(marks.without(i));
             }
             Some((marks, i)) => {

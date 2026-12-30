@@ -1,5 +1,5 @@
 import { Button, Slider, ScrollView } from "std-widgets.slint";
-import { App, Tool } from "state.slint";
+import { App, TextRange, Tool } from "state.slint";
 import { Theme, IconButton, ToolGap } from "parts.slint";
 
 component Label inherits Text {
@@ -31,6 +31,47 @@ component ToolPick inherits IconButton {
     clicked => { App.set-tool(root.tool); root.picked(); }
 }
 
+// Puts something in the text that's being typed.
+component SignButton inherits Rectangle {
+    in property <string> letter;
+    // A small 2 this far from the middle.
+    in property <length> two;
+    in property <string> tip;
+    callback clicked;
+    width: 26px;
+    height: 30px;
+    border-radius: 3px;
+    border-width: touch.has-hover ? 1px : 0px;
+    border-color: #7eb4ea;
+    background: touch.pressed ? #c4e0f8
+        : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-action-default => { root.clicked(); }
+
+    Label {
+        x: root.two == 0 ? (parent.width - self.width) / 2 : 5px;
+        text: root.letter;
+        font-size: 17px;
+    }
+
+    if root.two != 0: Label {
+        x: 15px;
+        y: (parent.height - self.height) / 2 + root.two;
+        text: "2";
+        font-size: 10px;
+    }
+
+    // Unlike a Button, this leaves the keyboard to the text.
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    Tooltip {
+        text: @markdown("\{root.tip}");
+    }
+}
+
 export component Annotations inherits VerticalLayout {
     property <[color]> palette: [
         #000000,
@@ -45,6 +86,9 @@ export component Annotations inherits VerticalLayout {
         : "Remove all annotations";
     // Counts up to give the page the keyboard, for the shortcuts of the tools.
     property <int> focus-page;
+    // Counts up to put `sign` in the text that's being typed.
+    property <int> signs;
+    property <string> sign;
     // Too little room for what can be done in another way.
     property <bool> narrow;
 
@@ -112,7 +156,8 @@ export component Annotations inherits VerticalLayout {
             width: 4px;
         }
 
-        Button {
+        // The signs need the room more while typing.
+        if !root.narrow || !App.typing: Button {
             text: App.mark-selected ? "Delete" : "Clear";
             enabled: App.has-page;
             clicked => {
@@ -125,15 +170,46 @@ export component Annotations inherits VerticalLayout {
             }
         }
 
+        if App.typing: HorizontalLayout {
+            padding-left: 6px;
+            for s in [
+                {
+                    sign: "^",
+                    letter: "x",
+                    two: -6px,
+                    tip: "Raise the selected letters, or what comes next. "
+                        + "Or type ^ before and after them."
+                },
+                {
+                    sign: "_",
+                    letter: "x",
+                    two: 6px,
+                    tip: "Lower the selected letters, or what comes next. "
+                        + "Or type _ before and after them."
+                },
+                { sign: "♯", letter: "♯", two: 0px, tip: "Sharp" },
+                { sign: "♭", letter: "♭", two: 0px, tip: "Flat" },
+                { sign: "♮", letter: "♮", two: 0px, tip: "Natural" },
+            ]: SignButton {
+                letter: s.letter;
+                two: s.two;
+                tip: s.tip;
+                clicked => {
+                    root.sign = s.sign;
+                    root.signs += 1;
+                }
+            }
+        }
+
         Rectangle {
             horizontal-stretch: 1;
             min-width: 0;
         }
 
-        if !root.narrow: Label {
+        if !root.narrow && !App.typing: Label {
             text: "Zoom";
         }
-        if !root.narrow: zoom := Slider {
+        if !root.narrow && !App.typing: zoom := Slider {
             min-width: 50px;
             max-width: 160px;
             minimum: 10;
@@ -147,7 +223,7 @@ export component Annotations inherits VerticalLayout {
             property <float> app-zoom: App.zoom;
             changed app-zoom => { self.value = self.app-zoom * 100; }
         }
-        Button {
+        if !App.typing: Button {
             text: "Fit";
             enabled: App.has-page;
             clicked => { App.command("zoom-fit"); }
@@ -493,7 +569,38 @@ export component Annotations inherits VerticalLayout {
                         background: #ffffffc0;
                     }
 
+                    if App.preview-visible: Rectangle {
+                        x: -3px;
+                        // Above the text, or below it at the top of the page.
+                        y: App.mark-y * App.zoom * 1px < self.height + 5px
+                            ? parent.height + 5px : -self.height - 5px;
+                        width: App.preview-width + 8px;
+                        height: App.preview-height + 4px;
+                        background: #ffffffe0;
+                        border-width: 1px;
+                        border-color: #a0a0a0;
+
+                        Image {
+                            width: App.preview-width;
+                            height: App.preview-height;
+                            source: App.preview;
+                            image-fit: fill;
+                        }
+                    }
+
                     typing := TextInput {
+                        property <int> signs: root.signs;
+                        changed signs => {
+                            let selected = App.type-sign(root.sign, {
+                                from: min(self.anchor-position-byte-offset,
+                                    self.cursor-position-byte-offset),
+                                to: max(self.anchor-position-byte-offset,
+                                    self.cursor-position-byte-offset),
+                            });
+                            self.set-selection-offsets(selected.from,
+                                selected.to);
+                        }
+                        edited => { App.text-edited(); }
                         x: 0;
                         width: 100%;
                         text <=> App.typed;

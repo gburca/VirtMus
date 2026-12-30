@@ -7,6 +7,7 @@ use virtmus_core::{
     library::Library,
     marks::{Change, Kind, Marks},
     model::{FileRef, Page, Playlist, Rotation, Song},
+    notation::Parts,
     queue::{Job, JobId, Purpose, RenderQueue},
     render::{Layer, PageSource, Renderer},
     repair::Repair,
@@ -481,7 +482,7 @@ fn marks_can_be_picked_and_changed() {
     .unwrap();
     let text = Shape::Text {
         at: (120.0, 20.0),
-        text: "a < b".into(),
+        text: Parts::parse("a < b"),
     };
     let a = annot::add_shape(
         Some(&a),
@@ -509,8 +510,8 @@ fn marks_can_be_picked_and_changed() {
         (Some(1), None)
     );
     assert_eq!(
-        (m.at((130.0, 30.0), 1.0), m.text(2).as_deref()),
-        (Some(2), Some("a < b"))
+        (m.at((130.0, 30.0), 1.0), m.text(2)),
+        (Some(2), Some(Parts::parse("a < b")))
     );
     let look = m.look(1);
     assert_eq!(
@@ -552,8 +553,8 @@ fn marks_can_be_picked_and_changed() {
         assert_eq!((look.rgb, look.size), ([9, 8, 7], 6.0), "{i}");
         assert!((look.opacity - 0.25).abs() < 0.01);
     }
-    let b = change(&a, 2, Change::Text("p & q".into()));
-    assert_eq!(Marks::new(&b).unwrap().text(2).as_deref(), Some("p & q"));
+    let b = change(&a, 2, Change::Text(Parts::parse("p & q")));
+    assert_eq!(Marks::new(&b).unwrap().text(2), Some(Parts::parse("p & q")));
 
     let b = m.without(1).unwrap();
     assert!(!b.svg.contains("<path") && b.svg.contains("<rect"));
@@ -595,6 +596,67 @@ fn marks_from_other_programs() {
     let c =
         Marks::new(&m.changed(1, &Change::Color([4, 5, 6])).unwrap()).unwrap();
     assert_eq!((c.look(1).rgb, c.look(1).size), ([4, 5, 6], 20.0));
+}
+
+#[test]
+fn chords_are_marks_too() {
+    let brush = Brush {
+        size: 20.0,
+        ..BRUSH
+    };
+    let chord = |typed| {
+        let text = Shape::Text {
+            at: (50.0, 50.0),
+            text: Parts::parse(typed),
+        };
+        annot::add_shape(None, (200.0, 200.0), &text, &brush).unwrap()
+    };
+    let typed = |a: &Annotation| {
+        Marks::new(a).unwrap().text(0).map(|text| text.typed())
+    };
+    for text in ["C^maj7", "F♯m^7♭5", "G^sus4^/D", "C^7 F^7", "V_7", "^a<b"]
+    {
+        let a = chord(text);
+        let marks = Marks::new(&a).unwrap();
+        assert_eq!(marks.len(), 1);
+        assert_eq!(typed(&a).as_deref(), Some(text));
+        // Also if there's nothing on the line.
+        assert_eq!(marks.look(0).size, 20.0, "{text}");
+        let b = marks.changed(0, &Change::Size(30.0)).unwrap();
+        assert_eq!(Marks::new(&b).unwrap().look(0).size.round(), 30.0);
+        assert_eq!(typed(&b).as_deref(), Some(text));
+        let new = Change::Text(Parts::parse("D^9"));
+        let b = marks.changed(0, &new).unwrap();
+        assert_eq!(typed(&b).as_deref(), Some("D^9"));
+    }
+    let area = |typed| Marks::new(&chord(typed)).unwrap().area(0);
+    let (line, raised, lowered) = (area("C7"), area("C^7"), area("C_7"));
+    assert!(raised.1 < line.1 && raised.2 < line.2, "{raised:?}");
+    assert!(lowered.1 + lowered.3 > line.1 + line.3, "{lowered:?}");
+
+    // From other programs. Typing it again must not lose anything.
+    let read = |inside: &str| {
+        let svg = format!(
+            "<s:svg xmlns:s=\"http://www.w3.org/2000/svg\" width=\"99\" \
+             height=\"99\"><s:text y=\"50\">{inside}</s:text></s:svg>"
+        );
+        let a = Annotation {
+            svg: svg.into(),
+            saved_size: None,
+        };
+        (typed(&a), a)
+    };
+    let (text, a) = read(
+        "\n C<s:tspan id=\"t\" style=\"font-size:65%;baseline-shift:super\">\
+         7</s:tspan> ",
+    );
+    assert_eq!(text.as_deref(), Some("C^7"));
+    let new = Change::Text(Parts::parse("D_2"));
+    let b = Marks::new(&a).unwrap().changed(0, &new).unwrap();
+    assert_eq!(typed(&b).as_deref(), Some("D_2"));
+    assert!(b.svg.contains("</s:tspan></s:text>"));
+    assert_eq!(read("C<s:tspan fill=\"red\">7</s:tspan>").0, None);
+    assert_eq!(read("a^b").0.as_deref(), Some(r"a\^b"));
 }
 
 fn write(path: &Path, text: &str) {

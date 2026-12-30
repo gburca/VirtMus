@@ -8,7 +8,8 @@ use crate::model::{Page, Rotation, Song};
 use crate::Result;
 use fast_image_resize::{images::Image, PixelType, Resizer};
 use image::RgbaImage;
-use resvg::{tiny_skia, usvg, usvg::fontdb};
+use resvg::usvg::{fontdb, FontData, FontKey, FontResolver, FontdbResolver};
+use resvg::{tiny_skia, usvg};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -263,13 +264,13 @@ fn render_image(path: &Path, w: u32, h: u32) -> Result<Bitmap> {
 
 pub(crate) fn parse_svg(svg: &str) -> Result<usvg::Tree> {
     // Loads the system fonts the first time an annotation contains text.
-    static FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(|| {
-        usvg::FontdbResolver::new(|| {
+    static FONTS: LazyLock<Fonts> = LazyLock::new(|| {
+        Fonts(FontdbResolver::new(|| {
             let mut fonts = fontdb::Database::new();
             fonts.load_system_fonts();
             use_installed_fonts(&mut fonts);
             fonts
-        })
+        }))
     });
     let opt = usvg::Options {
         font_family: "sans-serif".into(),
@@ -280,6 +281,43 @@ pub(crate) fn parse_svg(svg: &str) -> Result<usvg::Tree> {
         ..Default::default()
     };
     usvg::Tree::from_str(svg, &opt, &resolvers).map_err(|e| e.to_string())
+}
+
+/// The installed fonts, and our own for sharps, flats and naturals.
+///
+/// Many fonts don't have these signs. The renderer then looks for a font that
+/// does, and uses it for the letters around them too if it can. Ours has no
+/// letters, so they stay as they are.
+struct Fonts(FontdbResolver);
+
+impl Fonts {
+    const SIGNS: FontKey = FontKey(u64::MAX);
+}
+
+impl FontResolver for Fonts {
+    fn select_font(&self, font: &usvg::Font) -> Option<FontKey> {
+        self.0.select_font(font)
+    }
+
+    fn select_fallback(
+        &self,
+        c: char,
+        font: &usvg::Font,
+        used: &[FontKey],
+    ) -> Option<FontKey> {
+        if matches!(c, '♭' | '♮' | '♯') && !used.contains(&Self::SIGNS) {
+            return Some(Self::SIGNS);
+        }
+        self.0.select_fallback(c, font, used)
+    }
+
+    fn load(&self, key: FontKey) -> Option<FontData> {
+        if key == Self::SIGNS {
+            let font: &[u8] = include_bytes!("../fonts/signs.ttf");
+            return Some(FontData::new(font, 0));
+        }
+        self.0.load(key)
+    }
 }
 
 /// Text without a font isn't drawn at all, and on Linux the standard names can
@@ -395,5 +433,30 @@ mod tests {
         assert!(
             found(&fonts, Family::SansSerif) && found(&fonts, Family::Serif)
         );
+    }
+
+    #[test]
+    fn letters_next_to_a_flat_keep_their_font() {
+        let draw = |text: &str| {
+            let svg = format!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" \
+                 height=\"60\"><text y=\"40\" font-size=\"40\" \
+                 font-family=\"sans-serif\">{text}</text></svg>"
+            );
+            let tree = parse_svg(&svg).unwrap();
+            let mut map = tiny_skia::Pixmap::new(200, 60).unwrap();
+            let same = tiny_skia::Transform::identity();
+            resvg::render(&tree, same, &mut map.as_mut());
+            map
+        };
+        let (letter, chord) = (draw("m"), draw("m♭"));
+        // As wide as the letter alone.
+        let used =
+            |x| (0..60).any(|y| letter.pixel(x, y).unwrap().alpha() > 0);
+        let width = (0..200).rfind(|x| used(*x)).unwrap() + 1;
+        for (x, y) in (0..width).flat_map(|x| (0..60).map(move |y| (x, y))) {
+            assert_eq!(letter.pixel(x, y), chord.pixel(x, y), "{x} {y}");
+        }
+        assert_ne!(letter.data(), chord.data());
     }
 }

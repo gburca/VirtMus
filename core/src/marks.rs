@@ -6,6 +6,7 @@
 //! of it stays as it was.
 
 use crate::annot::{Annotation, BACKGROUND_ID, DRAWN};
+use crate::notation::{escape, Parts, SMALL};
 use crate::render::{parse_svg, Bitmap};
 use crate::Result;
 use resvg::tiny_skia::{Pixmap, Transform};
@@ -58,7 +59,7 @@ pub enum Change {
     Color([u8; 3]),
     Opacity(f32),
     Size(f32),
-    Text(String),
+    Text(Parts),
 }
 
 fn parse(svg: &str) -> Result<Document<'_>> {
@@ -130,13 +131,6 @@ fn leaf(group: &Group, opacity: f32) -> Option<(&Drawn, f32)> {
         Drawn::Group(g) => leaf(g, opacity),
         n => Some((n, opacity)),
     })
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 fn set_attribute(svg: &str, n: Node, name: &str, value: &str) -> String {
@@ -320,11 +314,18 @@ impl Marks {
                     span.fill().map_or(([0; 3], 1.0), |f| {
                         (rgb(f.paint()), f.opacity().get())
                     });
+                // The size is that of the letters on the line, even if there
+                // are none.
+                let small = if self.text(i).is_some_and(|t| t.starts_small()) {
+                    SMALL
+                } else {
+                    1.0
+                };
                 Look {
                     kind: Kind::Text,
                     rgb: color,
                     opacity: group * opacity,
-                    size: span.font_size().get() * scale,
+                    size: span.font_size().get() / small * scale,
                 }
             }
             _ => unknown,
@@ -332,12 +333,10 @@ impl Marks {
     }
 
     /// What a text says, if it's simple enough to be typed again.
-    pub fn text(&self, i: usize) -> Option<String> {
+    pub fn text(&self, i: usize) -> Option<Parts> {
         let doc = parse(&self.old.svg).ok()?;
         let n = doc.get_node(self.marks[i].node)?;
-        let simple =
-            n.tag_name().name() == "text" && n.children().all(|c| c.is_text());
-        simple.then(|| n.text().unwrap_or_default().trim().to_string())
+        Parts::read(n).filter(|_| n.tag_name().name() == "text")
     }
 
     /// A picture of one mark (premultiplied), for showing it while it's moved.
@@ -496,7 +495,14 @@ impl Marks {
                 let r = n.first_child().ok_or("The text is empty")?.range();
                 let end =
                     n.last_child().ok_or("The text is empty")?.range().end;
-                format!("{}{}{}", &svg[..r.start], escape(text), &svg[end..])
+                let tag = tag(svg, n);
+                let prefix = &tag[..tag.len() - "text".len()];
+                format!(
+                    "{}{}{}",
+                    &svg[..r.start],
+                    text.svg(prefix),
+                    &svg[end..]
+                )
             }
         };
         Ok(self.with(new))

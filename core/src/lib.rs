@@ -8,6 +8,7 @@ pub mod engine;
 pub mod library;
 pub mod marks;
 pub mod model;
+pub mod notation;
 pub mod queue;
 pub mod render;
 pub mod repair;

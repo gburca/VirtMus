@@ -549,6 +549,12 @@ fn connect(ui: &MainWindow) {
     g.on_brush_resized(|| with_state(State::brush_resized));
     g.on_brush_faded(|| with_state(State::brush_faded));
     g.on_deselect(|| with_state(State::deselect));
+    g.on_text_edited(|| with_state(|s| s.preview_text()));
+    g.on_type_sign(|sign, selected| {
+        let mut new = selected.clone();
+        with_state(|s| new = s.type_sign(&sign, &selected));
+        new
+    });
     g.on_end_text(|keep| with_state(|s| s.end_text(keep)));
     g.on_set_scroll_amount(|p| with_state(|s| s.set_scroll_amount(p)));
     ui.on_resized(|| {

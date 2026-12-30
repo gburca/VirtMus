@@ -81,6 +81,9 @@ export enum NodeKind {
 export enum Tool { select, pen, highlighter, line, rectangle, text, eraser }
 export enum Dialog { none, message, input, options, about, progress, report }
 
+// Part of a text, in bytes.
+export struct TextRange { from: int, to: int }
+
 export global App {
     // Runs a command from a menu, the toolbar or a dialog.
     callback command(string);
@@ -166,7 +169,16 @@ export global App {
     // Typing a text on the page.
     in property <bool> typing;
     in-out property <string> typed;
+    callback text-edited();
+    // Put in a sign, or "^" or "_" to raise or lower what's selected. Returns
+    // the new selection.
+    callback type-sign(sign: string, selected: TextRange) -> TextRange;
     callback end-text(keep: bool);
+    // How it will look, if that's not how it's typed.
+    in property <bool> preview-visible;
+    in property <image> preview;
+    in property <length> preview-width;
+    in property <length> preview-height;
     // The shape that is being drawn.
     in property <bool> stroke-visible;
     in property <string> stroke-path;

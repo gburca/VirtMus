@@ -11,6 +11,7 @@
 //! one follows the computer that saved last, so the first one describes the
 //! coordinates.
 
+use crate::notation::Parts;
 use crate::Result;
 use roxmltree::{Document, Node};
 use std::fmt::Write as _;
@@ -47,7 +48,7 @@ pub enum Shape {
     /// One point makes a dot, two a line, more a freehand curve.
     Line(Vec<(f32, f32)>),
     /// Letters as high as the brush size, below and to the right of a point.
-    Text { at: (f32, f32), text: String },
+    Text { at: (f32, f32), text: Parts },
 }
 
 /// The path through some points, rounded off where they change direction.
@@ -173,10 +174,7 @@ fn shape_svg(shape: &Shape, brush: &Brush, prefix: &str) -> String {
             )
         }
         Shape::Text { at: (x, y), text } => {
-            let text = text
-                .replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;");
+            let text = text.svg(prefix);
             format!(
                 "<{prefix}text x=\"{x}\" y=\"{}\" \
                  style=\"font-family:sans-serif; font-size:{size}px; \
