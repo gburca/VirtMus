@@ -15,13 +15,17 @@ strip -x "$disk/virtmus"
 packaging/macos/bundle.sh "$disk/virtmus" "$disk/VirtMus.app"
 rm "$disk/virtmus"
 cp LICENSE.txt "$licenses" "$disk/VirtMus.app/Contents/Resources/"
-# Not from a registered developer, but Macs with Apple chips only start signed programs.
+# Not from a registered developer, but Macs with Apple chips only start signed
+# programs.
 codesign --force --sign - "$disk/VirtMus.app"
 codesign --verify --strict "$disk/VirtMus.app"
 ln -s /Applications "$disk/Applications"
-# This fails now and then with "Resource busy", while macOS scans the new files for viruses.
+# This fails now and then with "Resource busy", while macOS scans the new files
+# for viruses.
 tries=5
-until hdiutil create -ov -volname VirtMus -srcfolder "$disk" -format UDZO "$output"; do
+until hdiutil create -ov -volname VirtMus -srcfolder "$disk" -format UDZO \
+    "$output"
+do
     tries=$((tries - 1))
     [ $tries -gt 0 ] || exit 1
     sleep 10

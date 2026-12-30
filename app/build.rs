@@ -1,15 +1,22 @@
+use std::fmt::Write;
+
 fn main() {
     // 5.0.0-alpha.1 is shown as 5.0-alpha.1.
     let env = |name| std::env::var(name).unwrap();
-    let mut version = format!("{}.{}", env("CARGO_PKG_VERSION_MAJOR"), env("CARGO_PKG_VERSION_MINOR"));
+    let mut version = format!(
+        "{}.{}",
+        env("CARGO_PKG_VERSION_MAJOR"),
+        env("CARGO_PKG_VERSION_MINOR")
+    );
     if env("CARGO_PKG_VERSION_PATCH") != "0" {
-        version += &format!(".{}", env("CARGO_PKG_VERSION_PATCH"));
+        write!(version, ".{}", env("CARGO_PKG_VERSION_PATCH")).unwrap();
     }
     if !env("CARGO_PKG_VERSION_PRE").is_empty() {
-        version += &format!("-{}", env("CARGO_PKG_VERSION_PRE"));
+        write!(version, "-{}", env("CARGO_PKG_VERSION_PRE")).unwrap();
     }
     println!("cargo::rustc-env=VIRTMUS_VERSION={version}");
-    let config = slint_build::CompilerConfiguration::new().with_style("fluent-light".into());
+    let config = slint_build::CompilerConfiguration::new()
+        .with_style("fluent-light".into());
     slint_build::compile_with_config("ui/main.slint", config).unwrap();
     #[cfg(windows)]
     winresource::WindowsResource::new()

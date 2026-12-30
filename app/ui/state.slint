@@ -68,7 +68,16 @@ export struct Property {
     hint: string,
 }
 
-export enum NodeKind { none, default-list, all-songs, playlist, song, listed-song, page, tag }
+export enum NodeKind {
+    none,
+    default-list,
+    all-songs,
+    playlist,
+    song,
+    listed-song,
+    page,
+    tag,
+}
 export enum Tool { select, pen, highlighter, line, rectangle, text, eraser }
 export enum Dialog { none, message, input, options, about, progress, report }
 
@@ -89,18 +98,21 @@ export global App {
     in property <[TreeRow]> playlist-rows;
     in property <[TreeRow]> tag-rows;
     in property <NodeKind> node;
-    callback tree-press(tree: int, row: int, right-button: bool, toggle: bool, range: bool);
+    // `right`: the right button. `add` and `to`: with Ctrl and with Shift.
+    callback tree-press(tree: int, row: int, right: bool, add: bool, to: bool);
     callback tree-click(tree: int, row: int, toggle: bool, range: bool);
     callback tree-expand(tree: int, row: int);
     callback tree-double-click(tree: int, row: int);
     // `typing`: the key isn't meant as a shortcut.
     callback tree-key(tree: int, key: string, typing: bool) -> bool;
-    // What was typed to find an item, in which tree (-1: none), and whether there is one.
+    // What was typed to find an item, in which tree (-1: none), and whether
+    // there is one.
     in property <string> search;
     in property <int> search-tree: -1;
     in property <bool> search-found;
     callback end-search();
-    // Dragging within the playlists. `position` counts rows: 2.5 is the middle of the third.
+    // Dragging within the playlists. `position` counts rows: 2.5 is the middle
+    // of the third.
     callback tree-drag(position: float, copy: bool);
     callback tree-drop();
     callback tree-drag-cancel();
@@ -115,12 +127,14 @@ export global App {
     callback thumb-move(from: int, before: int);
 
     in property <[Property]> properties;
-    // Typing is only noted; it takes effect on commit, or when something else is selected.
+    // Typing is only noted; it takes effect on commit, or when something else
+    // is selected.
     callback property-edited(row: int, value: string);
     callback property-commit();
     callback property-cancel();
 
-    // Annotations. The canvas is measured in the units annotations are stored in.
+    // Annotations. The canvas is measured in the units annotations are stored
+    // in.
     in property <bool> has-page;
     in property <string> page-error;
     in property <float> canvas-width: 1;
@@ -139,7 +153,8 @@ export global App {
     in property <float> size-max: 24;
     callback brush-resized();
     callback brush-faded();
-    // The selected mark, in canvas units. It's lifted off the drawing while it's dragged.
+    // The selected mark, in canvas units. It's lifted off the drawing while
+    // it's dragged.
     in property <bool> mark-selected;
     in property <bool> mark-lifted;
     in property <image> mark-image;
@@ -203,7 +218,8 @@ export global App {
     in property <duration> turn-time;
     in property <bool> live-vertical;
     in property <int> live-rotation;
-    // Where the next turn takes hold: what is at the mark now moves to the edge.
+    // Where the next turn takes hold: what is at the mark now moves to the
+    // edge.
     in property <length> mark: -1px;
     // No separators or marks when pages are shown one at a time.
     in property <bool> live-single;

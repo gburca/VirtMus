@@ -68,7 +68,7 @@ pub fn start(ui: &MainWindow) -> Timer {
             with_state(|s| s.turn(true));
         } else {
             report();
-            with_state(|s| s.exit());
+            with_state(super::State::exit);
             STATS.with_borrow_mut(|s| s.enabled = false);
         }
     });
@@ -80,12 +80,19 @@ fn report() {
         s.frames.sort_by(f32::total_cmp);
         let n = s.frames.len();
         if n == 0 {
-            return println!("No frames were measured: is the song long enough to turn pages?");
+            return println!(
+                "No frames were measured: is the song long enough to turn \
+                 pages?"
+            );
         }
         let at = |q: f32| s.frames[((n - 1) as f32 * q) as usize];
         println!(
-            "{n} frames while turning pages: median {:.1} ms, p95 {:.1} ms, p99 {:.1} ms, worst {:.1} ms",
-            at(0.5), at(0.95), at(0.99), at(1.0)
+            "{n} frames while turning pages: median {:.1} ms, p95 {:.1} ms, \
+             p99 {:.1} ms, worst {:.1} ms",
+            at(0.5),
+            at(0.95),
+            at(0.99),
+            at(1.0)
         );
     });
 }

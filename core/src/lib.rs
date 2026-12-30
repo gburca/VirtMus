@@ -1,6 +1,7 @@
 //! VirtMus core: everything that does not depend on a UI toolkit.
 //!
-//! Only `workspace` and `repair` write to the music library, and only when asked to.
+//! Only `workspace` and `repair` write to the music library, and only when
+//! asked to.
 
 pub mod annot;
 pub mod engine;

@@ -1,14 +1,16 @@
 //! Anonymous usage statistics, uploaded only if the user agrees.
 //!
-//! As in VirtMus 4, every start is sent right away, with what's left of earlier runs. What happens
-//! after that is kept in a compressed log for the next start. Logs and uploads have the format the
-//! server knows from VirtMus 4: `java.util.logging` XML.
+//! As in VirtMus 4, every start is sent right away, with what's left of
+//! earlier runs. What happens after that is kept in a compressed log for the
+//! next start. Logs and uploads have the format the server knows from VirtMus
+//! 4: `java.util.logging` XML.
 
 use crate::{settings, with_state, State};
 use flate2::{write::GzEncoder, Compression};
 use slint::winit_030::WinitWindowAccessor;
 use slint::ComponentHandle;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -25,15 +27,18 @@ const STARTS: &str = "CheckVersion";
 const KEEP: usize = 100;
 
 const QUESTION: &str = "\
-Anonymous user statistics help us better understand user requirements and prioritize improvements \
-in future releases.
+Anonymous user statistics help us better understand user requirements and \
+prioritize improvements in future releases.
 
-They contain the version of VirtMus, the type of computer and screens, how many playlists, songs and \
-pages there are, how often each command and drawing tool is used, and a random number for this \
-installation. They don't contain any names, files or music. You can change your answer in Tools > \
-Options.
+They contain the version of VirtMus, the type of computer and screens, how \
+many playlists, songs and pages there are, how often \
+each command and drawing tool is used, and a random \
+number for this installation. They don't contain any \
+names, files or music. You can change your answer in \
+Tools > Options.
 
-If you accept, you will also be notified when new versions of VirtMus are released.
+If you accept, you will also be notified when new versions of VirtMus are \
+released.
 
 Will you help us improve VirtMus by participating?";
 
@@ -49,7 +54,8 @@ pub enum Upload {
 }
 
 impl Upload {
-    pub const ALL: [Self; 4] = [Self::Unknown, Self::Yes, Self::Maybe, Self::No];
+    pub const ALL: [Self; 4] =
+        [Self::Unknown, Self::Yes, Self::Maybe, Self::No];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -90,12 +96,21 @@ pub struct Usage {
 impl Usage {
     /// Leave it off for benchmarks, and when the options are temporary.
     pub fn new(enabled: bool) -> Self {
-        Self { enabled, ..Default::default() }
+        Self {
+            enabled,
+            ..Default::default()
+        }
     }
 
     fn log(&mut self, message: &'static str, params: Vec<String>) {
-        let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-        self.records.push(Record { time, message, params });
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        self.records.push(Record {
+            time,
+            message,
+            params,
+        });
     }
 
     pub fn command(&mut self, name: &str) {
@@ -137,13 +152,20 @@ impl State {
         }
         let id = s.install_id.to_string();
         if s.app_version != VERSION {
-            s.prev_version = std::mem::replace(&mut s.app_version, VERSION.into());
+            s.prev_version =
+                std::mem::replace(&mut s.app_version, VERSION.into());
             s.launches = 1;
-            self.usage.log("VIRTMUS_UPGRADE", vec![id.clone(), s.prev_version.clone(), VERSION.into()]);
+            self.usage.log(
+                "VIRTMUS_UPGRADE",
+                vec![id.clone(), s.prev_version.clone(), VERSION.into()],
+            );
         }
         let launch = s.launches;
         s.launches = launch.saturating_add(1);
-        self.usage.log("VirtMus Version", vec![VERSION.into(), s.prev_version.clone(), id]);
+        self.usage.log(
+            "VirtMus Version",
+            vec![VERSION.into(), s.prev_version.clone(), id],
+        );
         self.save_settings();
         self.log_computer();
         self.log_library();
@@ -154,24 +176,34 @@ impl State {
         if self.settings.upload == Upload::Yes {
             self.announce_start();
             self.upload();
-        } else if self.settings.upload.ask(launch) && self.answer.is_none() && self.live.is_none() {
-            self.ask("VirtMus Usage Statistics", QUESTION, "question", &["Yes", "Maybe Later", "Never"], |s, answer| {
-                match answer {
-                    0 => {
-                        s.settings.check_updates = true;
-                        s.set_upload(Upload::Yes);
-                        s.announce_start();
+        } else if self.settings.upload.ask(launch)
+            && self.answer.is_none()
+            && self.live.is_none()
+        {
+            self.ask(
+                "VirtMus Usage Statistics",
+                QUESTION,
+                "question",
+                &["Yes", "Maybe Later", "Never"],
+                |s, answer| {
+                    match answer {
+                        0 => {
+                            s.settings.check_updates = true;
+                            s.set_upload(Upload::Yes);
+                            s.announce_start();
+                        }
+                        1 => s.set_upload(Upload::Maybe),
+                        // As in version 4, that also means no questions about
+                        // new versions.
+                        2 => {
+                            s.settings.check_updates = false;
+                            s.set_upload(Upload::No);
+                        }
+                        _ => return,
                     }
-                    1 => s.set_upload(Upload::Maybe),
-                    // As in version 4, that also means no questions about new versions.
-                    2 => {
-                        s.settings.check_updates = false;
-                        s.set_upload(Upload::No);
-                    }
-                    _ => return,
-                }
-                s.save_settings();
-            });
+                    s.save_settings();
+                },
+            );
         }
     }
 
@@ -196,17 +228,31 @@ impl State {
         let arch = std::env::consts::ARCH;
         // The name the server knows, rather than "Darwin".
         let mac = cfg!(target_os = "macos").then(|| "Mac OS X".into());
-        let name = mac.or_else(|| System::name().ok()).unwrap_or("unknown name".into());
+        let name = mac
+            .or_else(|| System::name().ok())
+            .unwrap_or("unknown name".into());
         let version = System::os_version().unwrap_or("unknown version".into());
-        self.usage.log("System Config", vec![format!("OS: {name}, {version}, {arch}")]);
-        let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
-        self.usage.log("CPU Info", vec![format!("Cores: {cores}"), format!("Arch: {arch}")]);
+        self.usage.log(
+            "System Config",
+            vec![format!("OS: {name}, {version}, {arch}")],
+        );
+        let cores = std::thread::available_parallelism()
+            .map_or(0, std::num::NonZero::get);
+        self.usage.log(
+            "CPU Info",
+            vec![format!("Cores: {cores}"), format!("Arch: {arch}")],
+        );
         if let Ok(mut system) = System::new() {
-            system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
-            self.usage.log("Memory", vec![system.total_memory().to_string()]);
+            system.refresh_memory_specifics(
+                MemoryRefreshKind::nothing().with_ram(),
+            );
+            self.usage
+                .log("Memory", vec![system.total_memory().to_string()]);
         }
         let sizes = self.ui().window().with_winit_window(|w| {
-            w.available_monitors().map(|m| format!("{}x{}", m.size().width, m.size().height)).collect::<Vec<_>>()
+            w.available_monitors()
+                .map(|m| format!("{}x{}", m.size().width, m.size().height))
+                .collect::<Vec<_>>()
         });
         let mut screens = sizes.unwrap_or_default();
         screens.insert(0, screens.len().to_string());
@@ -216,16 +262,25 @@ impl State {
     fn log_library(&mut self) {
         let mut songs = 0;
         let mut types = BTreeMap::<String, u32>::new();
-        for id in self.ws.lists.iter().filter(|l| l.kind == Kind::AllSongs).flat_map(|l| l.song_ids()) {
+        for id in self
+            .ws
+            .lists
+            .iter()
+            .filter(|l| l.kind == Kind::AllSongs)
+            .flat_map(virtmus_core::workspace::List::song_ids)
+        {
             songs += 1;
             for page in &self.ws.song(id).pages {
-                *types.entry(file_type(page.source.path.as_ref())).or_default() += 1;
+                *types
+                    .entry(file_type(page.source.path.as_ref()))
+                    .or_default() += 1;
             }
         }
         let mut params = vec![format!("Songs: {songs}")];
         params.extend(counts(&types));
         self.usage.log("VirtMus Songs", params);
-        self.usage.log("VirtMus PlayLists", vec![self.ws.lists.len().to_string()]);
+        self.usage
+            .log("VirtMus PlayLists", vec![self.ws.lists.len().to_string()]);
     }
 
     /// Keep this run's log, for the next start to send.
@@ -241,13 +296,22 @@ impl State {
         let mut actions = counts(&std::mem::take(&mut u.commands));
         actions.push(format!("page-turns: {}", u.turns));
         u.log("Actions", actions);
-        u.log("PDF Renderers", vec![format!("{}: {}", self.renderer.engine_name(), u.opened.load(Ordering::Relaxed))]);
+        u.log(
+            "PDF Renderers",
+            vec![format!(
+                "{}: {}",
+                self.renderer.engine_name(),
+                u.opened.load(Ordering::Relaxed)
+            )],
+        );
         self.keep_log();
     }
 
-    /// Write down what hasn't been sent yet. Later calls replace the file, until it's sent.
+    /// Write down what hasn't been sent yet. Later calls replace the file,
+    /// until it's sent.
     fn keep_log(&self) {
-        if self.settings.upload == Upload::No || self.usage.records.is_empty() {
+        if self.settings.upload == Upload::No || self.usage.records.is_empty()
+        {
             return;
         }
         let Some(dir) = dir() else { return };
@@ -258,17 +322,27 @@ impl State {
     }
 
     fn stats_url(&self) -> String {
-        if self.settings.stats_url.is_empty() { URL.into() } else { self.settings.stats_url.clone() }
+        if self.settings.stats_url.is_empty() {
+            URL.into()
+        } else {
+            self.settings.stats_url.clone()
+        }
     }
 
     /// Tell the server about this start, in the background.
     fn announce_start(&self) {
         let url = self.stats_url();
         let s = &self.settings;
-        let (id, body) = (s.install_id, start_message(s.install_id, &s.prev_version, s.upload));
+        let (id, body) = (
+            s.install_id,
+            start_message(s.install_id, &s.prev_version, s.upload),
+        );
         std::thread::spawn(move || {
-            let Some((folder, _)) = url.rsplit_once('/') else { return };
-            // It isn't repeated if it fails: the logs have the same information.
+            let Some((folder, _)) = url.rsplit_once('/') else {
+                return;
+            };
+            // It isn't repeated if it fails: the logs have the same
+            // information.
             let _ = agent(&url)
                 .post(format!("{folder}/{STARTS}"))
                 .header("X-VirtMus-ID", id.to_string())
@@ -277,7 +351,8 @@ impl State {
         });
     }
 
-    /// Send this run's log so far and those of earlier runs, in the background.
+    /// Send this run's log so far and those of earlier runs, in the
+    /// background.
     fn upload(&mut self) {
         let Some(dir) = dir() else { return };
         self.keep_log();
@@ -293,7 +368,7 @@ impl State {
             if let Err(e) = send(&url, id, &files).map_err(|e| e.to_string()) {
                 // Most often there is just no network. Try again next time.
                 let _ = slint::invoke_from_event_loop(move || {
-                    with_state(|s| s.usage.log("HTTP Err", vec![url, e]))
+                    with_state(|s| s.usage.log("HTTP Err", vec![url, e]));
                 });
             }
         });
@@ -306,15 +381,22 @@ fn dir() -> Option<PathBuf> {
 
 fn random_id() -> i64 {
     use std::hash::{BuildHasher, Hasher};
-    let random = std::collections::hash_map::RandomState::new().build_hasher().finish();
+    let random = std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish();
     ((random >> 1) as i64).max(1)
 }
 
 /// Only known types: whatever else follows a dot might be part of a name.
 fn file_type(path: &Path) -> String {
-    let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    let ext = path
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
     match ext.as_str() {
-        "pdf" | "jpg" | "jpeg" | "png" | "gif" | "bmp" | "tif" | "tiff" | "webp" | "svg" => ext,
+        "pdf" | "jpg" | "jpeg" | "png" | "gif" | "bmp" | "tif" | "tiff"
+        | "webp" | "svg" => ext,
         _ => "other".into(),
     }
 }
@@ -325,7 +407,11 @@ fn counts<K: std::fmt::Display>(of: &BTreeMap<K, u32>) -> Vec<String> {
 
 /// The logs waiting to be sent, oldest first.
 fn logs(dir: &Path) -> Vec<PathBuf> {
-    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+    let entries = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path());
     let ours = |p: &PathBuf| {
         let name = p.file_name().unwrap_or_default().to_string_lossy();
         name.starts_with("VirtMus-") && name.ends_with(".gz")
@@ -351,21 +437,29 @@ fn write_log(dir: &Path, records: &[Record]) -> std::io::Result<()> {
 }
 
 fn to_xml(records: &[Record]) -> String {
-    let escape = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let escape = |t: &str| {
+        t.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
     let mut out = String::from(
-        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"no\"?>\n<!DOCTYPE log SYSTEM \"logger.dtd\">\n<log>\n",
+        "<?xml version=\"1.0\" encoding=\"utf-8\" \
+         standalone=\"no\"?>\n<!DOCTYPE log SYSTEM \"logger.dtd\">\n<log>\n",
     );
     for (i, r) in records.iter().enumerate() {
-        out += &format!(
-            "<record>\n  <date>{}</date>\n  <millis>{}</millis>\n  <sequence>{i}</sequence>\n  \
-             <logger>com.ebixio.virtmus.stats</logger>\n  <level>INFO</level>\n  <thread>1</thread>\n  \
+        let _ = write!(
+            out,
+            "<record>\n  <date>{}</date>\n  <millis>{}</millis>\n  \
+             <sequence>{i}</sequence>\n  \
+             <logger>com.ebixio.virtmus.stats</logger>\n  \
+             <level>INFO</level>\n  <thread>1</thread>\n  \
              <message>{}</message>\n",
             date(r.time.as_secs()),
             r.time.as_millis(),
             escape(r.message),
         );
         for p in &r.params {
-            out += &format!("  <param>{}</param>\n", escape(p));
+            let _ = writeln!(out, "  <param>{}</param>", escape(p));
         }
         out += "</record>\n";
     }
@@ -381,16 +475,27 @@ pub fn date(secs: u64) -> String {
     let day = day - (365 * year + year / 4 - year / 100);
     let month = (5 * day + 2) / 153;
     let d = day - (153 * month + 2) / 5 + 1;
-    let (m, next) = if month < 10 { (month + 3, 0) } else { (month - 9, 1) };
+    let (m, next) = if month < 10 {
+        (month + 3, 0)
+    } else {
+        (month - 9, 1)
+    };
     let y = year + era * 400 + next;
     let s = secs % 86400;
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        s / 3600,
+        s / 60 % 60,
+        s % 60
+    )
 }
 
-/// The installation number is a string because the server's numbers don't have enough digits.
+/// The installation number is a string because the server's numbers don't have
+/// enough digits.
 fn start_message(id: i64, prev_version: &str, upload: Upload) -> String {
     format!(
-        "{{\"version\":{VERSION:?},\"installId\":\"{id}\",\"prevVersion\":{prev_version:?},\"statsEnabled\":\"{}\"}}",
+        "{{\"version\":{VERSION:?},\"installId\":\"{id}\",\
+         \"prevVersion\":{prev_version:?},\"statsEnabled\":\"{}\"}}",
         upload.name()
     )
 }
@@ -405,23 +510,35 @@ fn agent(url: &str) -> ureq::Agent {
 }
 
 /// Send the logs, and delete them once the server has them.
-fn send(url: &str, id: i64, files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
+fn send(
+    url: &str,
+    id: i64,
+    files: &[PathBuf],
+) -> Result<(), Box<dyn std::error::Error>> {
     use ureq::ResponseExt;
     let agent = agent(url);
-    // Find out where redirects lead first: a redirected POST would lose the logs.
-    let url = agent.head(url).header("X-VirtMus-ID", id.to_string()).call()?.get_uri().to_string();
+    // Find out where redirects lead first: a redirected POST would lose the
+    // logs.
+    let url = agent
+        .head(url)
+        .header("X-VirtMus-ID", id.to_string())
+        .call()?
+        .get_uri()
+        .to_string();
 
     let boundary = format!("VirtMus{:016x}", random_id());
     let mut body = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"InstallId\"\r\nContent-Type: text/plain\r\n\r\n{id}\r\n"
+        "--{boundary}\r\nContent-Disposition: form-data; \
+         name=\"InstallId\"\r\nContent-Type: text/plain\r\n\r\n{id}\r\n"
     )
     .into_bytes();
     for f in files {
         let name = f.file_name().unwrap_or_default().to_string_lossy();
         write!(
             body,
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"VirtMusStats\"; filename=\"{name}\"\r\n\
-             Content-Type: x-application/gzip\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; \
+             name=\"VirtMusStats\"; filename=\"{name}\"\r\nContent-Type: \
+             x-application/gzip\r\n\r\n"
         )?;
         body.extend(std::fs::read(f)?);
         body.extend(b"\r\n");
@@ -431,7 +548,10 @@ fn send(url: &str, id: i64, files: &[PathBuf]) -> Result<(), Box<dyn std::error:
     let request = agent.post(&url).config().max_redirects(0).build();
     let response = request
         .header("X-VirtMus-ID", id.to_string())
-        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .send(&body[..])?;
     if response.status() != 200 {
         return Err(format!("Status: {}", response.status()).into());
@@ -471,15 +591,24 @@ mod tests {
     #[test]
     fn starts_are_announced_as_in_version_4() {
         let expected = format!(
-            r#"{{"version":"{VERSION}","installId":"9223372036854775807","prevVersion":"0.00","statsEnabled":"Yes"}}"#
+            "{{\"version\":\"{VERSION}\",\
+             \"installId\":\"9223372036854775807\",\
+             \"prevVersion\":\"0.00\",\"statsEnabled\":\"Yes\"}}"
         );
         assert_eq!(start_message(i64::MAX, "0.00", Upload::Yes), expected);
     }
 
     #[test]
     fn log_is_xml() {
-        let r = Record { time: Duration::from_millis(1234), message: "Memory", params: vec!["a<b & c".into()] };
+        let r = Record {
+            time: Duration::from_millis(1234),
+            message: "Memory",
+            params: vec!["a<b & c".into()],
+        };
         let xml = to_xml(&[r]);
-        assert!(xml.contains("<date>1970-01-01T00:00:01Z</date>") && xml.contains("<param>a&lt;b &amp; c</param>"));
+        assert!(
+            xml.contains("<date>1970-01-01T00:00:01Z</date>")
+                && xml.contains("<param>a&lt;b &amp; c</param>")
+        );
     }
 }

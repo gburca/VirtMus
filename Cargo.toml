@@ -3,11 +3,32 @@ resolver = "2"
 members = ["core", "app"]
 
 [workspace.package]
-# Cargo wants three numbers. The last one stays 0 and isn't shown: 5.0.0 is VirtMus 5.0.
+# Cargo wants three numbers. The last one stays 0 and isn't shown: 5.0.0 is
+# VirtMus 5.0.
 version = "5.0.0"
 edition = "2021"
 rust-version = "1.95"
 license = "GPL-2.0-or-later"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Pixels, pages and coordinates are converted all the time, within range.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# Coordinates and colours are best called x, y, w, h, r, g and b.
+many_single_char_names = "allow"
+# For published libraries.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# Only used to see whether something was changed.
+float_cmp = "allow"
+# Handing something over can say more than lending it.
+needless_pass_by_value = "allow"
+# Lines are short, so there are more of them.
+too_many_lines = "allow"
 
 # Rendering is CPU-heavy: keep dependencies optimised even in debug builds.
 [profile.dev.package."*"]

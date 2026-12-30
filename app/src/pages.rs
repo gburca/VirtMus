@@ -1,7 +1,14 @@
-//! The thumbnails of the selected song, and drawing annotations on the selected page.
+//! The thumbnails of the selected song, and drawing annotations on the
+//! selected page.
 
-use crate::{draw::Drawing, with_state, App, State, Thumb};
-use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use crate::{
+    draw::{Draft, Drawing},
+    with_state, App, State, Thumb,
+};
+use slint::{
+    ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer,
+    VecModel,
+};
 use std::rc::Rc;
 use std::sync::Arc;
 use virtmus_core::{
@@ -48,7 +55,9 @@ pub struct Editor {
 
 impl State {
     pub fn connect_thumbs(&self) {
-        self.ui().global::<App>().set_thumbs(ModelRc::from(self.shown.thumbs.clone()));
+        self.ui()
+            .global::<App>()
+            .set_thumbs(ModelRc::from(self.shown.thumbs.clone()));
     }
 
     /// Show a song's pages, or bring them up to date.
@@ -60,34 +69,57 @@ impl State {
             self.queue.set_wanted(Purpose::Thumbs, vec![]);
         }
         self.shown.load += 1;
-        let Some(id) = song else { return self.show_page(None) };
-        let (song, library) = (self.ws.song(id).clone(), self.ws.library.clone());
+        let Some(id) = song else {
+            return self.show_page(None);
+        };
+        let (song, library) =
+            (self.ws.song(id).clone(), self.ws.library.clone());
         let (renderer, load) = (self.renderer.clone(), self.shown.load);
         std::thread::spawn(move || {
             let sources = renderer.prepare(&song, &library);
-            let pages = song.pages.iter().map(|p| p.uid).zip(sources).collect();
-            let _ = slint::invoke_from_event_loop(move || with_state(|s| s.song_ready(load, pages)));
+            let pages =
+                song.pages.iter().map(|p| p.uid).zip(sources).collect();
+            let _ = slint::invoke_from_event_loop(move || {
+                with_state(|s| s.song_ready(load, pages));
+            });
         });
     }
 
     fn song_ready(&mut self, load: u64, pages: Vec<(u64, PageSource)>) {
-        let (true, Some(song)) = (load == self.shown.load, self.shown.song) else { return };
-        let old: Vec<_> = std::mem::take(&mut self.shown.pages).into_iter().zip(self.shown.thumbs.iter()).collect();
+        let (true, Some(song)) = (load == self.shown.load, self.shown.song)
+        else {
+            return;
+        };
+        let old: Vec<_> = std::mem::take(&mut self.shown.pages)
+            .into_iter()
+            .zip(self.shown.thumbs.iter())
+            .collect();
         let mut thumbs = vec![];
         for (uid, source) in pages {
             let (w, h) = source.size();
             let scale = (THUMB.0 / w).min(THUMB.1 / h);
-            let name = self.ws.page(song, uid).map(|(_, p)| p.display_name()).unwrap_or_default();
+            let name = self
+                .ws
+                .page(song, uid)
+                .map(|(_, p)| p.display_name())
+                .unwrap_or_default();
             let mut thumb = Thumb {
                 label: shorten(&name).into(),
                 name: name.into(),
                 width: w * scale,
                 height: h * scale,
-                message: source.file.as_ref().err().map(Into::into).unwrap_or_default(),
+                message: source
+                    .file
+                    .as_ref()
+                    .err()
+                    .map(Into::into)
+                    .unwrap_or_default(),
                 ..Default::default()
             };
             // Keep the pictures that are still right.
-            if let Some((_, t)) = old.iter().find(|((u, s), t)| *u == uid && t.ready && same_picture(s, &source)) {
+            if let Some((_, t)) = old.iter().find(|((u, s), t)| {
+                *u == uid && t.ready && same_picture(s, &source)
+            }) {
                 (thumb.image, thumb.ready) = (t.image.clone(), true);
             }
             thumbs.push(thumb);
@@ -103,7 +135,12 @@ impl State {
         self.next_set += 1;
         self.shown.set = self.next_set;
         let scale = self.ui().window().scale_factor();
-        let jobs = self.shown.pages.iter().zip(self.shown.thumbs.iter()).enumerate();
+        let jobs = self
+            .shown
+            .pages
+            .iter()
+            .zip(self.shown.thumbs.iter())
+            .enumerate();
         let jobs = jobs
             .filter(|(_, (_, t))| !t.ready && t.message.is_empty())
             .map(|(i, ((_, source), t))| Job {
@@ -125,9 +162,14 @@ impl State {
         if id.set != self.shown.set {
             return;
         }
-        let Some(mut t) = self.shown.thumbs.row_data(id.page) else { return };
+        let Some(mut t) = self.shown.thumbs.row_data(id.page) else {
+            return;
+        };
         match result {
-            Ok(p) => (t.image, t.ready) = (Image::from_rgba8_premultiplied(p), true),
+            Ok(p) => {
+                (t.image, t.ready) =
+                    (Image::from_rgba8_premultiplied(p), true);
+            }
             Err(e) => t.message = e.into(),
         }
         self.shown.thumbs.set_row_data(id.page, t);
@@ -136,7 +178,13 @@ impl State {
     /// Highlight the thumbnail of the selected page.
     pub fn mark_thumbs(&self) {
         let uid = self.current_page().map(|p| p.1);
-        for (i, ((u, _), mut t)) in self.shown.pages.iter().zip(self.shown.thumbs.iter()).enumerate() {
+        for (i, ((u, _), mut t)) in self
+            .shown
+            .pages
+            .iter()
+            .zip(self.shown.thumbs.iter())
+            .enumerate()
+        {
             let selected = uid == Some(*u);
             if t.selected != selected {
                 t.selected = selected;
@@ -156,8 +204,15 @@ impl State {
 
     pub fn show_page(&mut self, page: Option<(SongId, u64)>) {
         let source = page.and_then(|(song, uid)| {
-            let pages = self.shown.pages.iter().filter(|_| self.shown.song == Some(song));
-            pages.into_iter().find(|(u, _)| *u == uid).map(|(_, s)| s.clone())
+            let pages = self
+                .shown
+                .pages
+                .iter()
+                .filter(|_| self.shown.song == Some(song));
+            pages
+                .into_iter()
+                .find(|(u, _)| *u == uid)
+                .map(|(_, s)| s.clone())
         });
         if self.editor.page != page {
             self.stop_drawing();
@@ -170,27 +225,39 @@ impl State {
         e.page = page;
         g.set_has_page(source.is_some());
         let Some(source) = source else {
-            g.set_page_image(Default::default());
-            g.set_annotation_image(Default::default());
+            g.set_page_image(Image::default());
+            g.set_annotation_image(Image::default());
             return self.queue.set_wanted(Purpose::Editor, vec![]);
         };
-        let same = same_page && old.as_ref().is_some_and(|o| same_picture(o, &source));
+        let same = same_page
+            && old.as_ref().is_some_and(|o| same_picture(o, &source));
         if same {
             return;
         }
-        g.set_page_error(source.file.as_ref().err().map(Into::into).unwrap_or_default());
+        g.set_page_error(
+            source
+                .file
+                .as_ref()
+                .err()
+                .map(Into::into)
+                .unwrap_or_default(),
+        );
         let canvas = std::mem::replace(&mut e.canvas, source.canvas());
         g.set_canvas_width(e.canvas.0);
         g.set_canvas_height(e.canvas.1);
-        let only_annotation = same_page && old.is_some_and(|o| o.file == source.file && o.page_num == source.page_num);
+        let only_annotation = same_page
+            && old.is_some_and(|o| {
+                o.file == source.file && o.page_num == source.page_num
+            });
         if !only_annotation {
-            g.set_page_image(Default::default());
-            g.set_annotation_image(Default::default());
+            g.set_page_image(Image::default());
+            g.set_annotation_image(Image::default());
             self.hide_stroke();
             self.editor.zoomed &= same_page;
             self.fit();
         } else if canvas != self.editor.canvas {
-            // Without its annotation a PDF page is measured in other units. Keep its size.
+            // Without its annotation a PDF page is measured in other units.
+            // Keep its size.
             self.editor.zoom *= canvas.0 / self.editor.canvas.0;
             g.set_zoom(self.editor.zoom);
         }
@@ -201,7 +268,9 @@ impl State {
         let ui = self.ui();
         let e = &mut self.editor;
         if !e.zoomed && e.canvas.0 > 0.0 {
-            e.zoom = (e.view.0 / e.canvas.0).min(e.view.1 / e.canvas.1).clamp(0.1, 1.0);
+            e.zoom = (e.view.0 / e.canvas.0)
+                .min(e.view.1 / e.canvas.1)
+                .clamp(0.1, 1.0);
             ui.global::<App>().set_zoom(e.zoom);
         }
     }
@@ -232,14 +301,16 @@ impl State {
         self.next_set += 1;
         let ui = self.ui();
         let e = &mut self.editor;
-        let Some(mut source) = e.source.clone() else { return };
+        let Some(mut source) = e.source.clone() else {
+            return;
+        };
         if source.file.is_err() {
             return;
         }
-        if let Some(draft) = &e.drawing.draft {
+        if let Some(Draft(draft)) = &e.drawing.draft {
             let mut shown = (*source).clone();
             // What's left out for now mustn't change how the rest is measured.
-            shown.annotation = draft.clone();
+            shown.annotation.clone_from(draft);
             source = Arc::new(shown);
         }
         let scale = e.zoom * ui.window().scale_factor();
@@ -269,7 +340,7 @@ impl State {
         }
         self.queue.set_wanted(Purpose::Editor, jobs);
         if empty {
-            ui.global::<App>().set_annotation_image(Default::default());
+            ui.global::<App>().set_annotation_image(Image::default());
             self.annotation_shown();
         }
     }
@@ -281,11 +352,15 @@ impl State {
             (Layer::Page, result) if id.set == self.editor.page_set => {
                 self.editor.page_ready = true;
                 match result {
-                    Ok(p) => g.set_page_image(Image::from_rgba8_premultiplied(p)),
+                    Ok(p) => {
+                        g.set_page_image(Image::from_rgba8_premultiplied(p));
+                    }
                     Err(e) => g.set_page_error(e.into()),
                 }
             }
-            (Layer::Annotation, Ok(p)) if id.set == self.editor.annotation_set => {
+            (Layer::Annotation, Ok(p))
+                if id.set == self.editor.annotation_set =>
+            {
                 g.set_annotation_image(Image::from_rgba8_premultiplied(p));
                 self.annotation_shown();
             }
@@ -310,8 +385,15 @@ impl State {
     }
 
     /// Replace a page's annotations.
-    pub fn annotate(&mut self, song: SongId, uid: u64, new: Option<Annotation>) {
-        let Some((_, page)) = self.ws.page(song, uid) else { return };
+    pub fn annotate(
+        &mut self,
+        song: SongId,
+        uid: u64,
+        new: Option<Annotation>,
+    ) {
+        let Some((_, page)) = self.ws.page(song, uid) else {
+            return;
+        };
         let old = page.annotation.clone();
         if old == new {
             return;
@@ -321,11 +403,18 @@ impl State {
         self.set_annotation(song, uid, new);
     }
 
-    fn set_annotation(&mut self, song: SongId, uid: u64, new: Option<Annotation>) {
-        self.ws.edit_page(song, uid, |p| p.annotation = new.clone());
+    fn set_annotation(
+        &mut self,
+        song: SongId,
+        uid: u64,
+        new: Option<Annotation>,
+    ) {
+        self.ws
+            .edit_page(song, uid, |p| p.annotation.clone_from(&new));
         if self.shown.song == Some(song) {
             if let Some(i) = self.shown.pages.iter().position(|p| p.0 == uid) {
-                // The file hasn't changed, so there's no need to measure it again.
+                // The file hasn't changed, so there's no need to measure it
+                // again.
                 let mut source = (*self.shown.pages[i].1).clone();
                 source.annotation = new;
                 self.shown.pages[i].1 = Arc::new(source);
@@ -341,30 +430,52 @@ impl State {
     }
 
     pub fn can_undo(&self) -> bool {
-        self.editor.undo.iter().any(|(s, u, _)| self.editor.page == Some((*s, *u)))
+        self.editor
+            .undo
+            .iter()
+            .any(|(s, u, _)| self.editor.page == Some((*s, *u)))
     }
 
     pub fn undo(&mut self) {
-        let Some(i) = self.editor.undo.iter().rposition(|(s, u, _)| self.editor.page == Some((*s, *u))) else {
+        let Some(i) = self
+            .editor
+            .undo
+            .iter()
+            .rposition(|(s, u, _)| self.editor.page == Some((*s, *u)))
+        else {
             return;
         };
         let (song, uid, old) = self.editor.undo.remove(i);
-        let now = self.ws.page(song, uid).and_then(|(_, p)| p.annotation.clone());
+        let now = self
+            .ws
+            .page(song, uid)
+            .and_then(|(_, p)| p.annotation.clone());
         self.editor.redo.push((song, uid, now));
         self.deselect();
         self.set_annotation(song, uid, old);
     }
 
     pub fn can_redo(&self) -> bool {
-        self.editor.redo.iter().any(|(s, u, _)| self.editor.page == Some((*s, *u)))
+        self.editor
+            .redo
+            .iter()
+            .any(|(s, u, _)| self.editor.page == Some((*s, *u)))
     }
 
     pub fn redo(&mut self) {
-        let Some(i) = self.editor.redo.iter().rposition(|(s, u, _)| self.editor.page == Some((*s, *u))) else {
+        let Some(i) = self
+            .editor
+            .redo
+            .iter()
+            .rposition(|(s, u, _)| self.editor.page == Some((*s, *u)))
+        else {
             return;
         };
         let (song, uid, new) = self.editor.redo.remove(i);
-        let now = self.ws.page(song, uid).and_then(|(_, p)| p.annotation.clone());
+        let now = self
+            .ws
+            .page(song, uid)
+            .and_then(|(_, p)| p.annotation.clone());
         self.editor.undo.push((song, uid, now));
         self.deselect();
         self.set_annotation(song, uid, new);
@@ -390,7 +501,11 @@ fn shorten(name: &str) -> String {
     }
     let keep = (FITS - 3) / 2;
     let part = |c: &[char]| c.iter().collect::<String>();
-    format!("{}...{}", part(&chars[..keep]), part(&chars[chars.len() - keep - 1..]))
+    format!(
+        "{}...{}",
+        part(&chars[..keep]),
+        part(&chars[chars.len() - keep - 1..])
+    )
 }
 
 fn same_picture(a: &PageSource, b: &PageSource) -> bool {

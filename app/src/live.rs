@@ -2,7 +2,9 @@
 
 use crate::layout::{Mode, Strip};
 use crate::{stats, with_state, App, PageView, State};
-use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{
+    ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel,
+};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -25,7 +27,8 @@ pub struct Live {
     mode: Mode,
     step: f32,
     pos: f32,
-    /// The pages that exist in the window, and where the first of them is in the strip.
+    /// The pages that exist in the window, and where the first of them is in
+    /// the strip.
     views: Rc<VecModel<PageView>>,
     first: usize,
     _awake: Option<keepawake::KeepAwake>,
@@ -76,38 +79,69 @@ impl State {
             sources: vec![],
             strip: Strip::new(&[], (1.0, 1.0), mode),
             mode,
-            step: if percent == 0 { 1.0 } else { percent as f32 / 100.0 },
+            step: if percent == 0 {
+                1.0
+            } else {
+                percent as f32 / 100.0
+            },
             pos: 0.0,
             views,
             first: 0,
             _awake: awake.ok(),
         });
 
-        // Measuring reads every file, so do it in the background, several songs at a time.
+        // Measuring reads every file, so do it in the background, several
+        // songs at a time.
         let start = start
-            .and_then(|uid| songs.iter().flat_map(|s| &s.pages).position(|p| p.uid == uid))
+            .and_then(|uid| {
+                songs
+                    .iter()
+                    .flat_map(|s| &s.pages)
+                    .position(|p| p.uid == uid)
+            })
             .unwrap_or(0);
-        let (renderer, library) = (self.renderer.clone(), self.ws.library.clone());
+        let (renderer, library) =
+            (self.renderer.clone(), self.ws.library.clone());
         std::thread::spawn(move || {
             let next = std::sync::atomic::AtomicUsize::new(0);
-            let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8);
-            let mut done: Vec<(usize, Vec<PageSource>)> = std::thread::scope(|s| {
-                let work = || {
-                    let mut mine = vec![];
-                    loop {
-                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some(song) = songs.get(i) else { return mine };
-                        mine.push((i, renderer.prepare(song, &library)));
-                    }
-                };
-                let handles: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
-                handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
-            });
+            let threads = std::thread::available_parallelism()
+                .map_or(2, std::num::NonZero::get)
+                .min(8);
+            let mut done: Vec<(usize, Vec<PageSource>)> =
+                std::thread::scope(|s| {
+                    let work = || {
+                        let mut mine = vec![];
+                        loop {
+                            let i = next.fetch_add(
+                                1,
+                                std::sync::atomic::Ordering::Relaxed,
+                            );
+                            let Some(song) = songs.get(i) else {
+                                return mine;
+                            };
+                            mine.push((i, renderer.prepare(song, &library)));
+                        }
+                    };
+                    let handles: Vec<_> =
+                        (0..threads).map(|_| s.spawn(work)).collect();
+                    handles
+                        .into_iter()
+                        .flat_map(|h| h.join().unwrap_or_default())
+                        .collect()
+                });
             done.sort_by_key(|(i, _)| *i);
-            let sources: Vec<_> = done.into_iter().flat_map(|(_, s)| s).map(Arc::new).collect();
+            let sources: Vec<_> = done
+                .into_iter()
+                .flat_map(|(_, s)| s)
+                .map(Arc::new)
+                .collect();
             let _ = slint::invoke_from_event_loop(move || {
                 with_state(|state| {
-                    let Some(live) = state.live.as_mut().filter(|l| l.set == set) else { return };
+                    let Some(live) =
+                        state.live.as_mut().filter(|l| l.set == set)
+                    else {
+                        return;
+                    };
                     live.sources = sources;
                     live.pos = start as f32;
                     state.live_layout();
@@ -124,7 +158,7 @@ impl State {
         let ui = self.ui();
         let g = ui.global::<App>();
         g.set_live(false);
-        g.set_pages(Default::default());
+        g.set_pages(ModelRc::default());
         if !self.windowed {
             ui.window().set_fullscreen(false);
         }
@@ -138,7 +172,11 @@ impl State {
         let g = ui.global::<App>();
         let size = ui.window().size().to_logical(ui.window().scale_factor());
         let (w, h) = (size.width.max(1.0), size.height.max(1.0));
-        let window = if self.settings.rotation % 2 == 1 { (h, w) } else { (w, h) };
+        let window = if self.settings.rotation % 2 == 1 {
+            (h, w)
+        } else {
+            (w, h)
+        };
         let Some(live) = &mut self.live else { return };
         if live.sources.is_empty() {
             return;
@@ -154,14 +192,16 @@ impl State {
         self.live_pages();
     }
 
-    /// Keep the pages around the current position in the window, and ask for missing pictures.
+    /// Keep the pages around the current position in the window, and ask for
+    /// missing pictures.
     fn live_pages(&mut self) {
         let ui = self.ui();
         let scale = ui.window().scale_factor();
         let Some(live) = &mut self.live else { return };
         let total = live.sources.len();
         let visible = live.strip.visible(live.pos);
-        let wanted = visible.start.saturating_sub(BEHIND)..(visible.end + AHEAD).min(total);
+        let wanted = visible.start.saturating_sub(BEHIND)
+            ..(visible.end + AHEAD).min(total);
         let old = live.range();
         if old.end <= wanted.start || wanted.end <= old.start {
             live.views.set_vec(vec![]);
@@ -182,7 +222,10 @@ impl State {
             live.views.push(live.view(live.range().end));
         }
 
-        let order = visible.clone().chain(visible.end..wanted.end).chain((wanted.start..visible.start).rev());
+        let order = visible
+            .clone()
+            .chain(visible.end..wanted.end)
+            .chain((wanted.start..visible.start).rev());
         let jobs = order
             .filter_map(|i| {
                 let v = live.views.row_data(i - live.first)?;
@@ -202,11 +245,17 @@ impl State {
         self.queue.set_wanted(Purpose::Live, jobs);
 
         let mark = live.strip.turn(live.pos, live.step, true);
-        let mark = mark.map_or(-1.0, |next| live.strip.offset(next) - live.strip.offset(live.pos));
+        let mark = mark.map_or(-1.0, |next| {
+            live.strip.offset(next) - live.strip.offset(live.pos)
+        });
         ui.global::<App>().set_mark(mark);
     }
 
-    pub fn live_page_done(&mut self, id: JobId, result: Result<SharedPixelBuffer<Rgba8Pixel>>) {
+    pub fn live_page_done(
+        &mut self,
+        id: JobId,
+        result: Result<SharedPixelBuffer<Rgba8Pixel>>,
+    ) {
         let Some(live) = &mut self.live else { return };
         if id.set != live.set || !live.range().contains(&id.page) {
             return;
@@ -226,7 +275,11 @@ impl State {
     pub fn turn(&mut self, forward: bool) {
         let Some(live) = &self.live else { return };
         if let Some(pos) = live.strip.turn(live.pos, live.step, forward) {
-            let time = if live.mode == Mode::Single { 0 } else { self.turn_time };
+            let time = if live.mode == Mode::Single {
+                0
+            } else {
+                self.turn_time
+            };
             self.usage.turns += 1;
             self.live_go_to(pos, time);
         }
@@ -252,8 +305,15 @@ impl State {
         use slint::platform::Key;
         let is = |k: Key| text == slint::SharedString::from(k).as_str();
         let ignored = [
-            Key::Shift, Key::ShiftR, Key::Control, Key::ControlR, Key::Alt, Key::AltGr,
-            Key::Meta, Key::MetaR, Key::CapsLock,
+            Key::Shift,
+            Key::ShiftR,
+            Key::Control,
+            Key::ControlR,
+            Key::Alt,
+            Key::AltGr,
+            Key::Meta,
+            Key::MetaR,
+            Key::CapsLock,
         ];
         if is(Key::Escape) {
             self.leave_live();
@@ -279,7 +339,12 @@ impl Live {
             y: r.y,
             width: r.w,
             height: r.h,
-            message: self.sources[i].file.as_ref().err().map(Into::into).unwrap_or_default(),
+            message: self.sources[i]
+                .file
+                .as_ref()
+                .err()
+                .map(Into::into)
+                .unwrap_or_default(),
             ..Default::default()
         }
     }

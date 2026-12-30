@@ -1,0 +1,4 @@
+# Lines stay under 80 characters.
+max_width = 79
+use_field_init_shorthand = true
+use_try_shorthand = true

@@ -1,0 +1,2 @@
+# Names that look like code, but are not.
+doc-valid-idents = ["PDFium", "PlayList", "VirtMus", ".."]

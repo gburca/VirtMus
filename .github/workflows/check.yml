@@ -1,0 +1,36 @@
+# Checks the format and the style of the code, and runs the tests.
+name: Check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable --no-self-update
+      - run: rustup component add rustfmt clippy
+      - name: Get Slint's formatter
+        run: |
+          version=$(grep -A1 '^name = "slint"$' Cargo.lock |
+            sed -n 's/^version = "\(.*\)"/\1/p')
+          releases=https://github.com/slint-ui/slint/releases/download
+          curl -sSfL "$releases/v$version/slint-lsp-linux.tar.gz" |
+            tar xz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/slint-lsp/slint-lsp" --version
+          echo "SLINT_LSP=$RUNNER_TEMP/slint-lsp/slint-lsp" >> "$GITHUB_ENV"
+      - run: ./check.sh
+      - name: Install a font, for the tests that write on pages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy fonts-dejavu-core
+      - run: cargo test --locked --workspace

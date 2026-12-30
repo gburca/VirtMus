@@ -1,7 +1,8 @@
 //! The open playlists and songs, and every change that can be made to them.
 //!
-//! A song is loaded once and shared by the playlists that contain it, so a change shows up in all
-//! of them. Nothing is written until a song or playlist is saved.
+//! A song is loaded once and shared by the playlists that contain it, so a
+//! change shows up in all of them. Nothing is written until a song or playlist
+//! is saved.
 
 use crate::library::{link, relative_target, Library};
 use crate::model::{self, FileRef, Page, Playlist, Song};
@@ -37,7 +38,10 @@ pub struct Entry {
 
 impl From<Item> for Entry {
     fn from(item: Item) -> Self {
-        Self { uid: model::next_uid(), item }
+        Self {
+            uid: model::next_uid(),
+            item,
+        }
     }
 }
 
@@ -45,7 +49,8 @@ impl From<Item> for Entry {
 pub struct List {
     pub id: ListId,
     pub kind: Kind,
-    /// `songs` is only used while loading and saving; `items` is what's in the list now.
+    /// `songs` is only used while loading and saving; `items` is what's in
+    /// the list now.
     pub file: Playlist,
     pub items: Vec<Entry>,
     pub dirty: bool,
@@ -61,7 +66,9 @@ impl List {
     }
 
     pub fn is_missing_songs(&self) -> bool {
-        self.items.iter().any(|e| matches!(e.item, Item::Missing(_)))
+        self.items
+            .iter()
+            .any(|e| matches!(e.item, Item::Missing(_)))
     }
 
     pub fn song_ids(&self) -> impl Iterator<Item = SongId> + '_ {
@@ -110,10 +117,14 @@ impl Default for Workspace {
 }
 
 impl Workspace {
-    /// Read all playlists in one folder and all songs in another. Slow: keep it off the UI thread.
+    /// Read all playlists in one folder and all songs in another. Slow: keep
+    /// it off the UI thread.
     pub fn load(playlist_dir: &Path, song_dir: &Path) -> Self {
         let mut ws = Self {
-            library: Library::new([song_dir.to_path_buf(), playlist_dir.to_path_buf()]),
+            library: Library::new([
+                song_dir.to_path_buf(),
+                playlist_dir.to_path_buf(),
+            ]),
             songs: vec![],
             by_path: HashMap::new(),
             lists: vec![],
@@ -128,7 +139,8 @@ impl Workspace {
                 dirty: false,
             });
         }
-        // Playlists that name songs outside the songs folder don't add them to All Songs.
+        // Playlists that name songs outside the songs folder don't add them to
+        // All Songs.
         for path in Library::scan(song_dir).songs {
             match ws.open_song(&path) {
                 Ok(id) => ws.lists[1].items.push(Item::Song(id).into()),
@@ -165,11 +177,18 @@ impl Workspace {
             })
             .map(Entry::from)
             .collect();
-        List { id: model::next_uid(), kind: Kind::Normal, file, items, dirty: false }
+        List {
+            id: model::next_uid(),
+            kind: Kind::Normal,
+            file,
+            items,
+            dirty: false,
+        }
     }
 
     fn sort_lists(&mut self) {
-        self.lists.sort_by_cached_key(|l| (l.kind, l.name().to_lowercase()));
+        self.lists
+            .sort_by_cached_key(|l| (l.kind, l.name().to_lowercase()));
     }
 
     fn sort_all_songs(&mut self) {
@@ -203,12 +222,20 @@ impl Workspace {
     }
 
     pub fn page(&self, song: SongId, uid: u64) -> Option<(usize, &Page)> {
-        // Songs are numbered anew by a reload, but page ids are never used twice.
-        self.songs.get(song)?.song.pages.iter().enumerate().find(|(_, p)| p.uid == uid)
+        // Songs are numbered anew by a reload, but page ids are never used
+        // twice.
+        self.songs
+            .get(song)?
+            .song
+            .pages
+            .iter()
+            .enumerate()
+            .find(|(_, p)| p.uid == uid)
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.lists.iter().any(|l| l.dirty) || self.songs.iter().any(|s| s.dirty)
+        self.lists.iter().any(|l| l.dirty)
+            || self.songs.iter().any(|s| s.dirty)
     }
 
     pub fn tags(&self) -> BTreeMap<String, Tagged> {
@@ -230,7 +257,9 @@ impl Workspace {
             }
         }
         for t in tags.values_mut() {
-            t.songs.sort_by_cached_key(|s| self.song(*s).display_name().to_lowercase());
+            t.songs.sort_by_cached_key(|s| {
+                self.song(*s).display_name().to_lowercase()
+            });
         }
         tags
     }
@@ -239,7 +268,9 @@ impl Workspace {
 
     /// Load a song, or find it if it's open already.
     pub fn open_song(&mut self, path: &Path) -> Result<SongId> {
-        let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
+        let path = path
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         if let Some(id) = self.by_path.get(&path) {
             return Ok(*id);
         }
@@ -269,7 +300,8 @@ impl Workspace {
         Ok(self.adopt(song, false))
     }
 
-    /// A song that has no file yet. It gets one if it's saved. If the file exists, open that.
+    /// A song that has no file yet. It gets one if it's saved. If the file
+    /// exists, open that.
     pub fn temporary_song(&mut self, song: Song) -> Result<SongId> {
         if song.path.exists() {
             return self.open_song(&song.path);
@@ -281,14 +313,25 @@ impl Workspace {
     }
 
     /// Change a song and mark it as changed.
-    pub fn edit_song<T>(&mut self, id: SongId, f: impl FnOnce(&mut Song) -> T) -> T {
+    pub fn edit_song<T>(
+        &mut self,
+        id: SongId,
+        f: impl FnOnce(&mut Song) -> T,
+    ) -> T {
         self.songs[id].dirty = true;
         f(&mut self.songs[id].song)
     }
 
     /// Change one page and mark it as changed.
-    pub fn edit_page(&mut self, song: SongId, uid: u64, f: impl FnOnce(&mut Page)) -> bool {
-        let Some((i, _)) = self.page(song, uid) else { return false };
+    pub fn edit_page(
+        &mut self,
+        song: SongId,
+        uid: u64,
+        f: impl FnOnce(&mut Page),
+    ) -> bool {
+        let Some((i, _)) = self.page(song, uid) else {
+            return false;
+        };
         self.edit_song(song, |s| {
             s.pages[i].dirty = true;
             f(&mut s.pages[i]);
@@ -314,7 +357,8 @@ impl Workspace {
         let old = self.song(id).path.clone();
         // Find the pages while the old location is still known.
         for i in 0..self.song(id).pages.len() {
-            let found = self.library.resolve(&self.song(id).pages[i].source, &old);
+            let found =
+                self.library.resolve(&self.song(id).pages[i].source, &old);
             if let Some(found) = found {
                 self.songs[id].song.pages[i].source = found.as_path().into();
             }
@@ -325,11 +369,15 @@ impl Workspace {
             return self.save_song(id);
         }
         self.by_path.remove(&old);
-        // If the overwritten file was open as another song, that one is gone from disk now.
+        // If the overwritten file was open as another song, that one is gone
+        // from disk now.
         if let Some(other) = self.by_path.insert(path.clone(), id) {
             self.songs[other].dirty = false;
             for l in &mut self.lists {
-                l.items.iter_mut().filter(|e| e.item == Item::Song(other)).for_each(|e| e.item = Item::Song(id));
+                l.items
+                    .iter_mut()
+                    .filter(|e| e.item == Item::Song(other))
+                    .for_each(|e| e.item = Item::Song(id));
             }
         }
         self.songs[id].song.path = path;
@@ -350,7 +398,9 @@ impl Workspace {
     // ---- Playlists
 
     pub fn open_list(&mut self, path: &Path) -> Result<ListId> {
-        let path = path.canonicalize().map_err(|e| format!("{}: {e}", path.display()))?;
+        let path = path
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         if let Some(l) = self.lists.iter().find(|l| l.file.path == path) {
             return Ok(l.id);
         }
@@ -363,7 +413,10 @@ impl Workspace {
     }
 
     pub fn new_list(&mut self, path: &Path) -> Result<ListId> {
-        let file = Playlist { path: path.to_path_buf(), ..Default::default() };
+        let file = Playlist {
+            path: path.to_path_buf(),
+            ..Default::default()
+        };
         model::write_file(path, file.to_xml().as_bytes())?;
         let path = path.canonicalize().map_err(|e| e.to_string())?;
         self.lists.retain(|l| l.file.path != path);
@@ -371,20 +424,30 @@ impl Workspace {
     }
 
     pub fn save_list(&mut self, id: ListId) -> Result<()> {
-        let Some(i) = self.lists.iter().position(|l| l.id == id && l.kind == Kind::Normal) else {
+        let Some(i) = self
+            .lists
+            .iter()
+            .position(|l| l.id == id && l.kind == Kind::Normal)
+        else {
             return Ok(());
         };
         let file = &self.lists[i].file;
         // Links that work stay as they are.
-        let known: HashMap<PathBuf, &FileRef> =
-            file.songs.iter().filter_map(|r| Some((relative_target(r, &file.path)?, r))).collect();
+        let known: HashMap<PathBuf, &FileRef> = file
+            .songs
+            .iter()
+            .filter_map(|r| Some((relative_target(r, &file.path)?, r)))
+            .collect();
         let songs = self.lists[i]
             .items
             .iter()
             .map(|e| match &e.item {
                 Item::Song(s) => {
                     let song = &self.song(*s).path;
-                    known.get(song).map_or_else(|| link(song, &file.path), |r| (*r).clone())
+                    known.get(song).map_or_else(
+                        || link(song, &file.path),
+                        |r| (*r).clone(),
+                    )
                 }
                 Item::Missing(raw) => raw.clone(),
             })
@@ -398,7 +461,11 @@ impl Workspace {
 
     /// Go back to what's on disk.
     pub fn revert_list(&mut self, id: ListId) -> Result<()> {
-        let Some(i) = self.lists.iter().position(|l| l.id == id && l.kind == Kind::Normal) else {
+        let Some(i) = self
+            .lists
+            .iter()
+            .position(|l| l.id == id && l.kind == Kind::Normal)
+        else {
             return Ok(());
         };
         let file = Playlist::load(&self.lists[i].file.path)?;
@@ -410,11 +477,16 @@ impl Workspace {
 
     /// Delete the playlist file. The songs stay.
     pub fn delete_list(&mut self, id: ListId) -> Result<()> {
-        let Some(i) = self.lists.iter().position(|l| l.id == id && l.kind == Kind::Normal) else {
+        let Some(i) = self
+            .lists
+            .iter()
+            .position(|l| l.id == id && l.kind == Kind::Normal)
+        else {
             return Ok(());
         };
         let path = &self.lists[i].file.path;
-        std::fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        std::fs::remove_file(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         self.lists.remove(i);
         Ok(())
     }
@@ -449,20 +521,35 @@ impl Workspace {
     }
 
     pub fn remove(&mut self, id: ListId, index: usize) -> Option<Item> {
-        let l = self.list_mut(id).filter(|l| l.kind != Kind::AllSongs && index < l.items.len())?;
+        let l = self
+            .list_mut(id)
+            .filter(|l| l.kind != Kind::AllSongs && index < l.items.len())?;
         l.dirty = l.kind == Kind::Normal;
         Some(l.items.remove(index).item)
     }
 
     /// Move a song so that it ends up before the one that is at `before` now.
-    pub fn reorder(&mut self, id: ListId, from: usize, before: usize) -> usize {
-        let Some(l) = self.list_mut(id).filter(|l| l.kind != Kind::AllSongs) else { return from };
+    pub fn reorder(
+        &mut self,
+        id: ListId,
+        from: usize,
+        before: usize,
+    ) -> usize {
+        let Some(l) = self.list_mut(id).filter(|l| l.kind != Kind::AllSongs)
+        else {
+            return from;
+        };
         let to = move_item(&mut l.items, from, before);
         l.dirty |= l.kind == Kind::Normal && to != from;
         to
     }
 
-    pub fn reorder_page(&mut self, song: SongId, from: usize, before: usize) -> usize {
+    pub fn reorder_page(
+        &mut self,
+        song: SongId,
+        from: usize,
+        before: usize,
+    ) -> usize {
         let to = move_item(&mut self.songs[song].song.pages, from, before);
         self.songs[song].dirty |= to != from;
         to
@@ -470,23 +557,49 @@ impl Workspace {
 
     // ---- Everything
 
-    /// Save every changed song and playlist. Returns how many were saved, and what went wrong.
+    /// Save every changed song and playlist. Returns how many were saved, and
+    /// what went wrong.
     pub fn save_all(&mut self) -> (usize, Vec<String>) {
-        let songs: Vec<SongId> = (0..self.songs.len()).filter(|i| self.songs[*i].dirty).collect();
-        let lists: Vec<ListId> = self.lists.iter().filter(|l| l.dirty).map(|l| l.id).collect();
-        let results = songs.into_iter().map(|s| self.save_song(s)).collect::<Vec<_>>();
-        let results = results.into_iter().chain(lists.into_iter().map(|l| self.save_list(l)));
-        let (ok, bad): (Vec<_>, Vec<_>) = results.partition(|r| r.is_ok());
-        (ok.len(), bad.into_iter().filter_map(|r| r.err()).collect())
+        let songs: Vec<SongId> = (0..self.songs.len())
+            .filter(|i| self.songs[*i].dirty)
+            .collect();
+        let lists: Vec<ListId> = self
+            .lists
+            .iter()
+            .filter(|l| l.dirty)
+            .map(|l| l.id)
+            .collect();
+        let results = songs
+            .into_iter()
+            .map(|s| self.save_song(s))
+            .collect::<Vec<_>>();
+        let results = results
+            .into_iter()
+            .chain(lists.into_iter().map(|l| self.save_list(l)));
+        let (ok, bad): (Vec<_>, Vec<_>) =
+            results.partition(std::result::Result::is_ok);
+        (
+            ok.len(),
+            bad.into_iter()
+                .filter_map(std::result::Result::err)
+                .collect(),
+        )
     }
 
-    /// After moving files: point every page at the PDF's new place, and the song at its own.
-    pub fn files_moved(&mut self, pdf: (&Path, &Path), song: SongId, song_to: &Path) {
+    /// After moving files: point every page at the PDF's new place, and the
+    /// song at its own.
+    pub fn files_moved(
+        &mut self,
+        pdf: (&Path, &Path),
+        song: SongId,
+        song_to: &Path,
+    ) {
         let library = self.library.clone();
         for (id, s) in self.songs.iter_mut().enumerate() {
             let referrer = s.song.path.clone();
             for p in &mut s.song.pages {
-                let was = relative_target(&p.source, &referrer).unwrap_or_else(|| (&p.source.path).into());
+                let was = relative_target(&p.source, &referrer)
+                    .unwrap_or_else(|| (&p.source.path).into());
                 let found = library.resolve(&p.source, &referrer);
                 if was == pdf.0 || found.as_deref() == Some(pdf.1) {
                     p.source = pdf.1.into();
@@ -512,7 +625,15 @@ impl Workspace {
 /// Write where the files are now, not where they once were.
 fn relink(library: &Library, song: &mut Song) {
     // Saved in a folder that is reached through a link.
-    let real = || Some(song.path.parent()?.canonicalize().ok()?.join(song.path.file_name()?));
+    let real = || {
+        Some(
+            song.path
+                .parent()?
+                .canonicalize()
+                .ok()?
+                .join(song.path.file_name()?),
+        )
+    };
     let referrer = real().unwrap_or_else(|| song.path.clone());
     for p in &mut song.pages {
         if let Some(new) = library.relink(&p.source, &referrer) {
@@ -525,7 +646,8 @@ fn move_item<T>(items: &mut Vec<T>, from: usize, before: usize) -> usize {
     if from >= items.len() {
         return from;
     }
-    let to = if before > from { before - 1 } else { before }.min(items.len() - 1);
+    let to =
+        if before > from { before - 1 } else { before }.min(items.len() - 1);
     let item = items.remove(from);
     items.insert(to, item);
     to
@@ -535,7 +657,10 @@ fn move_item<T>(items: &mut Vec<T>, from: usize, before: usize) -> usize {
 pub fn parse_range(text: &str, pages: usize) -> Vec<usize> {
     text.split(',')
         .filter_map(|part| {
-            let digits: String = part.chars().filter(|c| c.is_ascii_digit() || *c == '-').collect();
+            let digits: String = part
+                .chars()
+                .filter(|c| c.is_ascii_digit() || *c == '-')
+                .collect();
             let (a, b) = digits.split_once('-').unwrap_or((&digits, &digits));
             Some(a.parse::<usize>().ok()?..=b.parse().ok()?)
         })

@@ -141,6 +141,10 @@ tmux or ssh may fill the screen but never receive a key.
 - `core`: file formats, finding moved files, rendering, editing and saving. No user interface.
 - `app`: the program. `ui/*.slint` is the window, `src/*.rs` what it does.
 
+`./check.sh` checks the format and the style, and `./check.sh --fix` corrects the format. Lines have
+at most 79 characters. It uses rustfmt, Clippy and Slint's own formatter, with the settings in
+`rustfmt.toml`, `clippy.toml` and `Cargo.toml`. GitHub runs it for every push and pull request.
+
 `cargo test` runs the tests. To render every page of a library and check that every song survives
 saving, without writing anything:
 

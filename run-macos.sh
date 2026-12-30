@@ -1,8 +1,10 @@
 #!/bin/sh
-# Build VirtMus and start it as a macOS app. Takes the same options as the program itself.
+# Build VirtMus and start it as a macOS app. Takes the same options as the
+# program itself.
 #
-# macOS may refuse to give the keyboard to a bare program started from a terminal, tmux or ssh:
-# it can fill the screen but never receives a key. Apps started with `open` don't have that problem.
+# macOS may refuse to give the keyboard to a bare program started from a
+# terminal, tmux or ssh: it can fill the screen but never receives a key. Apps
+# started with `open` don't have that problem.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 (cd "$here" && cargo build --release -p virtmus)

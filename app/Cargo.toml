@@ -9,6 +9,9 @@ authors = ["Gabriel Burca"]
 homepage = "http://virtmus.com/"
 repository = "https://github.com/gburca/VirtMus"
 
+[lints]
+workspace = true
+
 [features]
 default = ["pdfium"]
 pdfium = ["virtmus-core/pdfium"]

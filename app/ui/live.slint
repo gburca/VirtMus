@@ -6,6 +6,7 @@ component PageBox inherits Rectangle {
     in property <bool> vertical;
     background: page.message != "" ? #402020 : page.ready ? white : black;
     clip: true;
+
     Image {
         width: 100%;
         height: 100%;
@@ -13,10 +14,12 @@ component PageBox inherits Rectangle {
         image-fit: fill;
         visible: page.ready;
     }
+
     if !page.ready: Text {
         width: 90%;
         height: 90%;
-        text: page.message != "" ? "Loading failed\n\n" + page.message : "Loading ...";
+        text: page.message != "" ? "Loading failed\n\n" + page.message
+            : "Loading ...";
         color: white;
         font-size: 18px;
         wrap: word-wrap;
@@ -33,15 +36,20 @@ component PageBox inherits Rectangle {
 }
 
 export component Live inherits Rectangle {
-    // The mouse is in use: show the pointer and a way out that needs no keyboard.
+    // The mouse is in use: show the pointer and a way out that needs no
+    // keyboard.
     property <bool> mouse-active;
-    // Clicks and taps report a move as well, just before the press. Wait a moment to tell them
-    // apart, so that a pedal or a tap in the corner can't reveal the button and press it at once.
+    // Clicks and taps report a move as well, just before the press. Wait a
+    // moment to tell them apart, so that a pedal or a tap in the corner can't
+    // reveal the button and press it at once.
     property <bool> mouse-moved;
 
     // The strip slides under the window; only this one value is animated.
     property <length> shown: App.offset;
-    animate shown { duration: App.turn-time; easing: cubic-bezier(0, 0.8, 1, 0.8); }
+    animate shown {
+        duration: App.turn-time;
+        easing: cubic-bezier(0, 0.8, 1, 0.8);
+    }
     property <bool> vertical: App.live-vertical;
     property <bool> on-side: App.live-rotation == 1 || App.live-rotation == 3;
 
@@ -79,32 +87,47 @@ export component Live inherits Rectangle {
             height: root.vertical ? 3px : 15px;
             background: blue;
         }
-        if App.live-message != "": Text { text: App.live-message; color: white; font-size: 18px; }
+        if App.live-message != "": Text {
+            text: App.live-message;
+            color: white;
+            font-size: 18px;
+        }
     }
 
     TouchArea {
         mouse-cursor: root.mouse-active ? default : none;
         // Act on press, not release: a foot pedal may be held down.
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down { App.turn(e.button == PointerEventButton.left); }
+            if e.kind == PointerEventKind.down {
+                App.turn(e.button == PointerEventButton.left);
+            }
             if e.kind == PointerEventKind.move {
-                if root.mouse-active { hide.restart(); } else { root.mouse-moved = !self.pressed; }
+                if root.mouse-active {
+                    hide.restart();
+                } else {
+                    root.mouse-moved = !self.pressed;
+                }
             } else {
                 root.mouse-moved = false;
             }
         }
     }
+
     Timer {
         interval: 150ms;
         running: root.mouse-moved;
         triggered => { root.mouse-moved = false; root.mouse-active = true; }
     }
+
     hide := Timer {
         interval: 2s;
         running: root.mouse-active;
-        triggered => { if !leave-area.has-hover { root.mouse-active = false; } }
+        triggered => {
+            if !leave-area.has-hover { root.mouse-active = false; }
+        }
     }
-    // Low enough to stay clear of the menu bar that macOS slides in at the top edge.
+    // Low enough to stay clear of the menu bar that macOS slides in at the top
+    // edge.
     Rectangle {
         visible: root.mouse-active;
         x: parent.width - self.width - 24px;
@@ -113,7 +136,15 @@ export component Live inherits Rectangle {
         height: 44px;
         border-radius: 8px;
         background: leave-area.has-hover ? #2f5d8a : #202428d0;
-        Text { text: "× Leave"; font-size: 18px; color: white; }
-        leave-area := TouchArea { clicked => { App.command("leave-live"); } }
+
+        Text {
+            text: "× Leave";
+            font-size: 18px;
+            color: white;
+        }
+
+        leave-area := TouchArea {
+            clicked => { App.command("leave-live"); }
+        }
     }
 }

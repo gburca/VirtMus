@@ -17,7 +17,11 @@ component Swatch inherits Rectangle {
     border-width: root.current ? 3px : 1px;
     border-color: root.current ? #2f7dc8 : touch.has-hover ? black : #a0a0a0;
     background: value;
-    touch := TouchArea { enabled: root.enabled; clicked => { App.pick-color(root.value); } }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { App.pick-color(root.value); }
+    }
 }
 
 component ToolPick inherits IconButton {
@@ -28,42 +32,118 @@ component ToolPick inherits IconButton {
 }
 
 export component Annotations inherits VerticalLayout {
+    property <[color]> palette: [
+        #000000,
+        #dc1e1e,
+        #f08c00,
+        #ffe100,
+        #2ba02b,
+        #1e64dc,
+        #8c32c8,
+    ];
+    property <string> clear-tip: App.mark-selected ? "Remove the selected mark"
+        : "Remove all annotations";
     // Counts up to give the page the keyboard, for the shortcuts of the tools.
     property <int> focus-page;
     // Too little room for what can be done in another way.
     property <bool> narrow;
+
     HorizontalLayout {
         padding: 4px;
         padding-bottom: 0px;
         spacing: 2px;
         height: 34px;
-        ToolPick { tool: Tool.select; icon: @image-url("icons/tool-select.svg"); tip: "Select: click a mark, then drag, recolor or delete it (V)"; picked => { root.focus-page += 1; } }
+
+        ToolPick {
+            tool: Tool.select;
+            icon: @image-url("icons/tool-select.svg");
+            tip: "Select: click a mark, then drag, recolor or delete it (V)";
+            picked => { root.focus-page += 1; }
+        }
+
         ToolGap { }
-        ToolPick { tool: Tool.pen; icon: @image-url("icons/tool-pen.svg"); tip: "Pen (P)"; picked => { root.focus-page += 1; } }
-        ToolPick { tool: Tool.highlighter; icon: @image-url("icons/tool-highlighter.svg"); tip: "Highlighter (H)"; picked => { root.focus-page += 1; } }
-        ToolPick { tool: Tool.line; icon: @image-url("icons/tool-line.svg"); tip: "Line: hold Shift to keep it straight (L)"; picked => { root.focus-page += 1; } }
-        ToolPick { tool: Tool.rectangle; icon: @image-url("icons/tool-rectangle.svg"); tip: "Rectangle (R)"; picked => { root.focus-page += 1; } }
-        ToolPick { tool: Tool.text; icon: @image-url("icons/tool-text.svg"); tip: "Text: click where it should go, or on a text to change it (T)"; picked => { root.focus-page += 1; } }
+
+        ToolPick {
+            tool: Tool.pen;
+            icon: @image-url("icons/tool-pen.svg");
+            tip: "Pen (P)";
+            picked => { root.focus-page += 1; }
+        }
+
+        ToolPick {
+            tool: Tool.highlighter;
+            icon: @image-url("icons/tool-highlighter.svg");
+            tip: "Highlighter (H)";
+            picked => { root.focus-page += 1; }
+        }
+
+        ToolPick {
+            tool: Tool.line;
+            icon: @image-url("icons/tool-line.svg");
+            tip: "Line: hold Shift to keep it straight (L)";
+            picked => { root.focus-page += 1; }
+        }
+
+        ToolPick {
+            tool: Tool.rectangle;
+            icon: @image-url("icons/tool-rectangle.svg");
+            tip: "Rectangle (R)";
+            picked => { root.focus-page += 1; }
+        }
+
+        ToolPick {
+            tool: Tool.text;
+            icon: @image-url("icons/tool-text.svg");
+            tip: "Text: click where it should go, "
+                + "or on a text to change it (T)";
+            picked => { root.focus-page += 1; }
+        }
+
         ToolGap { }
-        ToolPick { tool: Tool.eraser; icon: @image-url("icons/tool-eraser.svg"); tip: "Eraser: click or drag over marks to remove them (E)"; picked => { root.focus-page += 1; } }
-        Rectangle { width: 4px; }
+
+        ToolPick {
+            tool: Tool.eraser;
+            icon: @image-url("icons/tool-eraser.svg");
+            tip: "Eraser: click or drag over marks to remove them (E)";
+            picked => { root.focus-page += 1; }
+        }
+
+        Rectangle {
+            width: 4px;
+        }
+
         Button {
             text: App.mark-selected ? "Delete" : "Clear";
             enabled: App.has-page;
-            clicked => { App.command(App.mark-selected ? "mark-delete" : "annotations-clear"); }
-            Tooltip { text: @markdown("\{App.mark-selected ? "Remove the selected mark" : "Remove all annotations"}"); }
+            clicked => {
+                App.command(App.mark-selected ? "mark-delete"
+                    : "annotations-clear");
+            }
+
+            Tooltip {
+                text: @markdown("\{root.clear-tip}");
+            }
         }
-        Rectangle { horizontal-stretch: 1; min-width: 0; }
-        if !root.narrow: Label { text: "Zoom"; }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0;
+        }
+
+        if !root.narrow: Label {
+            text: "Zoom";
+        }
         if !root.narrow: zoom := Slider {
             min-width: 50px;
             max-width: 160px;
             minimum: 10;
             maximum: 100;
             value: App.zoom * 100;
-            // Only once released, because the page is drawn again at the new size.
+            // Only once released, because the page is drawn again at the new
+            // size.
             released(v) => { App.set-zoom(v / 100); }
-            // Dragging replaces the binding above, so set it by hand when the page is fitted.
+            // Dragging replaces the binding above, so set it by hand when the
+            // page is fitted.
             property <float> app-zoom: App.zoom;
             changed app-zoom => { self.value = self.app-zoom * 100; }
         }
@@ -71,9 +151,13 @@ export component Annotations inherits VerticalLayout {
             text: "Fit";
             enabled: App.has-page;
             clicked => { App.command("zoom-fit"); }
-            Tooltip { text: @markdown("Show the whole page"); }
+
+            Tooltip {
+                text: @markdown("Show the whole page");
+            }
         }
     }
+
     HorizontalLayout {
         padding: 4px;
         padding-left: 7px;
@@ -82,9 +166,14 @@ export component Annotations inherits VerticalLayout {
         opacity: App.brush-used ? 1 : 0.4;
         if !root.narrow: HorizontalLayout {
             spacing: 3px;
-            for c in [#000000, #dc1e1e, #f08c00, #ffe100, #2ba02b, #1e64dc, #8c32c8]: VerticalLayout {
+            for c in root.palette: VerticalLayout {
                 alignment: center;
-                Swatch { value: c; current: App.brush-used && App.brush == c; enabled: App.brush-used; }
+
+                Swatch {
+                    value: c;
+                    current: App.brush-used && App.brush == c;
+                    enabled: App.brush-used;
+                }
             }
         }
         color-button := Rectangle {
@@ -93,14 +182,29 @@ export component Annotations inherits VerticalLayout {
             border-color: Theme.border;
             border-radius: 3px;
             background: App.brush;
-            Label { text: "Color"; color: App.brush.to-hsv().value > 0.6 && App.brush.to-hsv().hue > 30 && App.brush.to-hsv().hue < 200 ? black : white; }
-            TouchArea { enabled: App.brush-used; clicked => { colors.show(); } }
-            Tooltip { text: @markdown("More colors"); }
+
+            Label {
+                text: "Color";
+                color: App.brush.to-hsv().value > 0.6
+                    && App.brush.to-hsv().hue > 30
+                    && App.brush.to-hsv().hue < 200 ? black : white;
+            }
+
+            TouchArea {
+                enabled: App.brush-used;
+                clicked => { colors.show(); }
+            }
+
+            Tooltip {
+                text: @markdown("More colors");
+            }
+
             colors := PopupWindow {
                 x: 0;
                 y: parent.height + 2px;
                 width: 250px;
                 height: 128px;
+
                 Rectangle {
                     background: white;
                     border-width: 1px;
@@ -110,13 +214,20 @@ export component Annotations inherits VerticalLayout {
                         y: 7px + row * 29px;
                         spacing: 4px;
                         for col in 9: Swatch {
-                            value: row == 3 ? hsv(0, 0, 1 - col / 8) : hsv(col * 40, row == 0 ? 0.35 : 0.9, row == 2 ? 0.55 : 0.95);
+                            value: row == 3 ? hsv(0, 0, 1 - col / 8)
+                                : hsv(col * 40, row == 0 ? 0.35 : 0.9,
+                                    row == 2 ? 0.55 : 0.95);
                         }
                     }
                 }
             }
         }
-        Label { text: App.size-label; min-width: 26px; }
+
+        Label {
+            text: App.size-label;
+            min-width: 26px;
+        }
+
         size := Slider {
             min-width: 50px;
             max-width: 160px;
@@ -134,7 +245,12 @@ export component Annotations inherits VerticalLayout {
             border-width: 1px;
             border-color: Theme.border;
             clip: true;
-            if App.tool == Tool.text: Text { text: "A"; font-size: App.brush-size * 1px; color: App.brush; opacity: App.brush-opacity / 100; }
+            if App.tool == Tool.text: Text {
+                text: "A";
+                font-size: App.brush-size * 1px;
+                color: App.brush;
+                opacity: App.brush-opacity / 100;
+            }
             if App.tool != Tool.text: Rectangle {
                 width: App.brush-size * 1px;
                 height: self.width;
@@ -143,7 +259,11 @@ export component Annotations inherits VerticalLayout {
                 opacity: App.brush-opacity / 100;
             }
         }
-        Label { text: "Opacity"; }
+
+        Label {
+            text: "Opacity";
+        }
+
         Slider {
             min-width: 50px;
             max-width: 160px;
@@ -154,17 +274,29 @@ export component Annotations inherits VerticalLayout {
             value <=> App.brush-opacity;
             released => { App.brush-faded(); }
         }
-        Rectangle { horizontal-stretch: 1; min-width: 0; }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0;
+        }
     }
+
     Rectangle {
         vertical-stretch: 1;
         background: black;
         clip: true;
         property <length> page-w: App.canvas-width * App.zoom * 1px;
         property <length> page-h: App.canvas-height * App.zoom * 1px;
-        changed width => { root.narrow = self.width < 480px; App.canvas-resized(self.width, self.height); }
+        changed width => {
+            root.narrow = self.width < 480px;
+            App.canvas-resized(self.width, self.height);
+        }
         changed height => { App.canvas-resized(self.width, self.height); }
-        init => { root.narrow = self.width < 480px; App.canvas-resized(self.width, self.height); }
+        init => {
+            root.narrow = self.width < 480px;
+            App.canvas-resized(self.width, self.height);
+        }
+
         view := ScrollView {
             content-width: max(self.visible-width, parent.page-w);
             content-height: max(self.visible-height, parent.page-h);
@@ -175,9 +307,28 @@ export component Annotations inherits VerticalLayout {
                 height: App.canvas-height * App.zoom * 1px;
                 background: App.page-error == "" ? white : #402020;
                 clip: true;
-                Image { width: 100%; height: 100%; source: App.page-image; image-fit: fill; }
-                Image { width: 100%; height: 100%; source: App.annotation-image; image-fit: fill; }
-                if App.page-error != "": Text { width: 80%; text: App.page-error; color: white; wrap: word-wrap; horizontal-alignment: center; }
+
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: App.page-image;
+                    image-fit: fill;
+                }
+
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: App.annotation-image;
+                    image-fit: fill;
+                }
+
+                if App.page-error != "": Text {
+                    width: 80%;
+                    text: App.page-error;
+                    color: white;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
                 if App.rect-visible: Rectangle {
                     x: App.rect-x;
                     y: App.rect-y;
@@ -190,7 +341,8 @@ export component Annotations inherits VerticalLayout {
                 if App.stroke-visible: Path {
                     width: 100%;
                     height: 100%;
-                    // Exactly where it's drawn: otherwise it's shifted to make room for its thickness.
+                    // Exactly where it's drawn: otherwise it's shifted to make
+                    // room for its thickness.
                     fit: preserve;
                     commands: App.stroke-path;
                     stroke: App.brush;
@@ -214,6 +366,7 @@ export component Annotations inherits VerticalLayout {
                     height: App.mark-height * App.zoom * 1px + 8px;
                     border-width: 1px;
                     border-color: #2f7dc8;
+
                     Rectangle {
                         x: parent.width - 8px;
                         y: parent.height - 8px;
@@ -228,30 +381,68 @@ export component Annotations inherits VerticalLayout {
                     property <int> focus-page: root.focus-page;
                     changed focus-page => { self.focus(); }
                     key-pressed(e) => {
-                        if e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return reject; }
-                        if e.text == Key.Delete || e.text == Key.Backspace { App.command("mark-delete"); return accept; }
-                        if e.text == Key.Escape { App.deselect(); return accept; }
-                        if e.text == "v" { App.set-tool(Tool.select); return accept; }
-                        if e.text == "p" { App.set-tool(Tool.pen); return accept; }
-                        if e.text == "h" { App.set-tool(Tool.highlighter); return accept; }
-                        if e.text == "l" { App.set-tool(Tool.line); return accept; }
-                        if e.text == "r" { App.set-tool(Tool.rectangle); return accept; }
-                        if e.text == "t" { App.set-tool(Tool.text); return accept; }
-                        if e.text == "e" { App.set-tool(Tool.eraser); return accept; }
+                        if e.modifiers.control || e.modifiers.alt
+                            || e.modifiers.meta {
+                            return reject;
+                        }
+                        if e.text == Key.Delete || e.text == Key.Backspace {
+                            App.command("mark-delete");
+                            return accept;
+                        }
+                        if e.text == Key.Escape {
+                            App.deselect();
+                            return accept;
+                        }
+                        if e.text == "v" {
+                            App.set-tool(Tool.select);
+                            return accept;
+                        }
+                        if e.text == "p" {
+                            App.set-tool(Tool.pen);
+                            return accept;
+                        }
+                        if e.text == "h" {
+                            App.set-tool(Tool.highlighter);
+                            return accept;
+                        }
+                        if e.text == "l" {
+                            App.set-tool(Tool.line);
+                            return accept;
+                        }
+                        if e.text == "r" {
+                            App.set-tool(Tool.rectangle);
+                            return accept;
+                        }
+                        if e.text == "t" {
+                            App.set-tool(Tool.text);
+                            return accept;
+                        }
+                        if e.text == "e" {
+                            App.set-tool(Tool.eraser);
+                            return accept;
+                        }
                         reject
                     }
-                    // Shows how wide the stroke will be, or what the eraser reaches.
-                    if mouse.has-hover && !mouse.pressed && (App.tool == Tool.pen || App.tool == Tool.highlighter || App.tool == Tool.line || App.tool == Tool.eraser): Rectangle {
+                    // Shows how wide the stroke will be, or what the eraser
+                    // reaches.
+                    if mouse.has-hover && !mouse.pressed
+                        && (App.tool == Tool.pen
+                        || App.tool == Tool.highlighter
+                        || App.tool == Tool.line
+                        || App.tool == Tool.eraser): Rectangle {
                         property <bool> eraser: App.tool == Tool.eraser;
                         width: eraser ? 12px : App.brush-size * 1px;
                         height: self.width;
                         x: mouse.mouse-x - self.width / 2;
                         y: mouse.mouse-y - self.height / 2;
+
                         Rectangle {
                             border-radius: self.width / 2;
                             background: parent.eraser ? white : App.brush;
-                            opacity: parent.eraser ? 0.6 : App.brush-opacity / 100;
+                            opacity: parent.eraser ? 0.6
+                                : App.brush-opacity / 100;
                         }
+
                         Rectangle {
                             x: -1px;
                             y: -1px;
@@ -263,12 +454,28 @@ export component Annotations inherits VerticalLayout {
                         }
                     }
                     mouse := TouchArea {
-                        mouse-cursor: App.tool == Tool.select ? default : App.tool == Tool.text ? text : crosshair;
+                        mouse-cursor: App.tool == Tool.select ? default
+                            : App.tool == Tool.text ? text : crosshair;
                         pointer-event(e) => {
-                            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { canvas.focus(); App.draw(0, self.mouse-x, self.mouse-y, e.modifiers.shift); }
-                            if e.kind == PointerEventKind.move && self.pressed { App.draw(1, self.mouse-x, self.mouse-y, e.modifiers.shift); }
-                            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left { App.draw(2, self.mouse-x, self.mouse-y, e.modifiers.shift); }
-                            if e.kind == PointerEventKind.cancel { App.draw(3, 0px, 0px, false); }
+                            if e.kind == PointerEventKind.down
+                                && e.button == PointerEventButton.left {
+                                canvas.focus();
+                                App.draw(0, self.mouse-x, self.mouse-y,
+                                    e.modifiers.shift);
+                            }
+                            if e.kind == PointerEventKind.move
+                                && self.pressed {
+                                App.draw(1, self.mouse-x, self.mouse-y,
+                                    e.modifiers.shift);
+                            }
+                            if e.kind == PointerEventKind.up
+                                && e.button == PointerEventButton.left {
+                                App.draw(2, self.mouse-x, self.mouse-y,
+                                    e.modifiers.shift);
+                            }
+                            if e.kind == PointerEventKind.cancel {
+                                App.draw(3, 0px, 0px, false);
+                            }
                         }
                     }
                 }
@@ -277,7 +484,15 @@ export component Annotations inherits VerticalLayout {
                     y: App.mark-y * App.zoom * 1px;
                     width: max(30px, typing.preferred-width + 6px);
                     height: typing.preferred-height;
-                    Rectangle { x: -3px; width: parent.width + 6px; border-width: 1px; border-color: #2f7dc8; background: #ffffffc0; }
+
+                    Rectangle {
+                        x: -3px;
+                        width: parent.width + 6px;
+                        border-width: 1px;
+                        border-color: #2f7dc8;
+                        background: #ffffffc0;
+                    }
+
                     typing := TextInput {
                         x: 0;
                         width: 100%;
@@ -285,45 +500,92 @@ export component Annotations inherits VerticalLayout {
                         single-line: true;
                         color: App.brush;
                         font-size: App.brush-size * 1px;
-                        accepted => { root.focus-page += 1; App.end-text(true); }
-                        key-pressed(e) => { if e.text == Key.Escape { root.focus-page += 1; App.end-text(false); return accept; } reject }
-                        init => { self.focus(); self.set-selection-offsets(100000, 100000); }
+                        accepted => {
+                            root.focus-page += 1;
+                            App.end-text(true);
+                        }
+                        key-pressed(e) => {
+                            if e.text == Key.Escape {
+                                root.focus-page += 1;
+                                App.end-text(false);
+                                return accept;
+                            }
+                            reject
+                        }
+                        init => {
+                            self.focus();
+                            self.set-selection-offsets(100000, 100000);
+                        }
                     }
                 }
             }
         }
         // An overview for pages that don't fit: drag to move around.
-        if App.has-page && (page-w > view.visible-width + 1px || page-h > view.visible-height + 1px): panner := Rectangle {
-            property <float> scale: 128 / max(App.canvas-width, App.canvas-height);
+        if App.has-page
+            && (page-w > view.visible-width + 1px
+            || page-h > view.visible-height + 1px): panner := Rectangle {
+            property <float> scale: 128 / max(App.canvas-width,
+                App.canvas-height);
             x: view.visible-width - self.width - 8px;
             y: 8px;
             width: App.canvas-width * scale * 1px;
             height: App.canvas-height * scale * 1px;
             property <float> shrink: scale / App.zoom;
             function move-to(mx: length, my: length) {
-                view.content-x = min(0px, max(view.visible-width - view.content-width, view.visible-width / 2 - mx / self.shrink));
-                view.content-y = min(0px, max(view.visible-height - view.content-height, view.visible-height / 2 - my / self.shrink));
+                view.content-x =
+                    min(0px,
+                    max(view.visible-width - view.content-width,
+                    view.visible-width / 2 - mx / self.shrink));
+                view.content-y =
+                    min(0px,
+                    max(view.visible-height - view.content-height,
+                    view.visible-height / 2 - my / self.shrink));
             }
             background: white;
             border-width: 2px;
             border-color: red;
             clip: true;
-            Image { width: 100%; height: 100%; source: App.page-image; image-fit: fill; }
-            Image { width: 100%; height: 100%; source: App.annotation-image; image-fit: fill; }
+
+            Image {
+                width: 100%;
+                height: 100%;
+                source: App.page-image;
+                image-fit: fill;
+            }
+
+            Image {
+                width: 100%;
+                height: 100%;
+                source: App.annotation-image;
+                image-fit: fill;
+            }
+
             Rectangle {
                 x: -view.content-x * panner.shrink;
                 y: -view.content-y * panner.shrink;
                 width: min(panner.width, view.visible-width * panner.shrink);
-                height: min(panner.height, view.visible-height * panner.shrink);
+                height: min(panner.height,
+                    view.visible-height * panner.shrink);
                 border-width: 2px;
                 border-color: red;
             }
-            Rectangle { border-width: 2px; border-color: red; }
+
+            Rectangle {
+                border-width: 2px;
+                border-color: red;
+            }
+
             TouchArea {
                 mouse-cursor: move;
-                pointer-event(e) => { if self.pressed || e.kind == PointerEventKind.down { panner.move-to(self.mouse-x, self.mouse-y); } }
+                pointer-event(e) => {
+                    if self.pressed || e.kind == PointerEventKind.down {
+                        panner.move-to(self.mouse-x, self.mouse-y);
+                    }
+                }
             }
         }
-        if !App.has-page: Rectangle { background: rgb(204, 255, 204); }
+        if !App.has-page: Rectangle {
+            background: rgb(204, 255, 204);
+        }
     }
 }

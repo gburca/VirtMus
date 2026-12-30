@@ -16,8 +16,12 @@ mod update;
 mod usage;
 
 use settings::Settings;
-use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
-use slint::{ModelRc, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use slint::winit_030::{
+    winit::event::WindowEvent, EventResult, WinitWindowAccessor,
+};
+use slint::{
+    ModelRc, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel,
+};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -39,29 +43,35 @@ Usage: virtmus [OPTIONS] [FILES...]
 
 FILES may be songs, playlists, PDFs or images.
 
-  --library DIR      music folder to use this time, instead of the ones in the options
+  --library DIR      music folder to use this time, instead of the ones
+                     in the options
   --playlist NAME    playlist to select at startup
   --live             start performing right away
   --windowed         don't take over the screen when performing
   --turn-time MS     length of the page-turn animation (default 300)
   --engine NAME      hayro (default) or pdfium
   --pdfium-lib FILE  PDFium shared library to use (implies --engine pdfium)
-  --bench            turn pages for a few seconds, print frame timing, and exit
+  --bench            turn pages for a few seconds, print frame timing,
+                     and exit
 
-Options set in the program are kept in a file; VIRTMUS_SETTINGS can name another one.";
+Options set in the program are kept in a file; VIRTMUS_SETTINGS can name
+another one.";
 
 thread_local! {
     /// The state lives on the UI thread; workers send their results there.
-    static STATE: RefCell<Option<Rc<RefCell<State>>>> = const { RefCell::new(None) };
+    static STATE: RefCell<Option<Rc<RefCell<State>>>> =
+        const { RefCell::new(None) };
 }
 
-/// Run `f` on the state. Must be called on the UI thread, and not from inside another `with_state`.
+/// Run `f` on the state. Must be called on the UI thread, and not from inside
+/// another `with_state`.
 pub fn with_state(f: impl FnOnce(&mut State)) {
     if let Some(state) = STATE.with(|s| s.borrow().clone()) {
         f(&mut state.borrow_mut());
     }
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "they are switches")]
 struct Arguments {
     library: Option<PathBuf>,
     playlist: Option<String>,
@@ -89,15 +99,23 @@ impl Arguments {
         };
         let mut args = std::env::args_os().skip(1);
         while let Some(arg) = args.next() {
-            let mut value = || args.next().ok_or(format!("{} needs a value", arg.to_string_lossy()));
+            let mut value = || {
+                args.next()
+                    .ok_or(format!("{} needs a value", arg.to_string_lossy()))
+            };
             match arg.to_str().unwrap_or_default() {
                 "--library" => o.library = Some(value()?.into()),
-                "--playlist" => o.playlist = Some(value()?.to_string_lossy().into()),
+                "--playlist" => {
+                    o.playlist = Some(value()?.to_string_lossy().into());
+                }
                 "--live" => o.live = true,
                 "--windowed" => o.windowed = true,
                 "--turn-time" => {
                     let time = value()?.to_string_lossy().into_owned();
-                    o.turn_time = time.parse::<u16>().map_err(|_| format!("{time} isn't a valid time"))?.into();
+                    o.turn_time = time
+                        .parse::<u16>()
+                        .map_err(|_| format!("{time} isn't a valid time"))?
+                        .into();
                 }
                 "--engine" => match value()?.to_str() {
                     Some("hayro") => o.pdfium = false,
@@ -113,7 +131,9 @@ impl Arguments {
                     println!("{USAGE}");
                     std::process::exit(0);
                 }
-                s if s.starts_with("--") => return Err(format!("Unknown option {s}")),
+                s if s.starts_with("--") => {
+                    return Err(format!("Unknown option {s}"))
+                }
                 _ => o.files.push(arg.into()),
             }
         }
@@ -128,7 +148,9 @@ impl Arguments {
             return Ok(Arc::new(Hayro));
         }
         #[cfg(feature = "pdfium")]
-        return Ok(Arc::new(virtmus_core::engine::Pdfium::load(self.pdfium_lib.as_deref())?));
+        return Ok(Arc::new(virtmus_core::engine::Pdfium::load(
+            self.pdfium_lib.as_deref(),
+        )?));
         #[cfg(not(feature = "pdfium"))]
         return Err("This build doesn't include PDFium".into());
     }
@@ -180,7 +202,9 @@ pub struct State {
 
 impl State {
     pub fn ui(&self) -> MainWindow {
-        self.ui.upgrade().expect("the window outlives the event loop")
+        self.ui
+            .upgrade()
+            .expect("the window outlives the event loop")
     }
 
     pub fn status(&self, text: impl Into<SharedString>) {
@@ -195,14 +219,19 @@ impl State {
         self.loading = true;
         self.after_load = Some(Box::new(then));
         self.selection.clear();
-        (self.current, self.anchor, self.typed, self.drag) = (None, None, None, None);
-        self.clipboard = Default::default();
+        (self.current, self.anchor, self.typed, self.drag) =
+            (None, None, None, None);
+        self.clipboard = commands::Clipboard::default();
         self.ws = Workspace::default();
         self.end_search();
         self.forget_pages();
         self.status("Re-loading all PlayLists");
         self.refresh();
-        let (load, playlists, songs) = (self.load, self.settings.playlist_dir.clone(), self.settings.song_dir.clone());
+        let (load, playlists, songs) = (
+            self.load,
+            self.settings.playlist_dir.clone(),
+            self.settings.song_dir.clone(),
+        );
         std::thread::spawn(move || {
             let ws = Workspace::load(&playlists, &songs);
             let _ = slint::invoke_from_event_loop(move || {
@@ -213,17 +242,22 @@ impl State {
                     s.ws = ws;
                     s.loading = false;
                     let count = s.ws.lists[1].items.len();
-                    s.status(format!("Finished loading all PlayLists. {count} songs."));
+                    s.status(format!(
+                        "Finished loading all PlayLists. {count} songs."
+                    ));
                     s.refresh();
                     s.ui().invoke_focus_tree();
                     let problems = std::mem::take(&mut s.ws.problems);
                     if !problems.is_empty() {
-                        s.message(&format!("Some files can't be read:\n\n{}", problems.join("\n")));
+                        s.message(&format!(
+                            "Some files can't be read:\n\n{}",
+                            problems.join("\n")
+                        ));
                     }
                     if let Some(then) = s.after_load.take() {
                         then(s);
                     }
-                })
+                });
             });
         });
     }
@@ -238,9 +272,19 @@ impl State {
     pub fn refresh(&mut self) {
         let mut trees = std::mem::take(&mut self.trees);
         for (i, t) in trees.iter_mut().enumerate() {
-            let selection: &[Node] = if self.tree == i { &self.selection } else { &[] };
-            let c = Context { ws: &self.ws, icons: &self.icons, selection, loading: self.loading };
-            if i == 0 { t.show_playlists(&c) } else { t.show_tags(&c) }
+            let selection: &[Node] =
+                if self.tree == i { &self.selection } else { &[] };
+            let c = Context {
+                ws: &self.ws,
+                icons: &self.icons,
+                selection,
+                loading: self.loading,
+            };
+            if i == 0 {
+                t.show_playlists(&c);
+            } else {
+                t.show_tags(&c);
+            }
         }
         self.trees = trees;
         self.refresh_commands();
@@ -261,7 +305,10 @@ impl State {
     }
 
     pub fn reveal_current(&self) {
-        let row = self.current.as_ref().and_then(|n| self.trees[self.tree].position(n));
+        let row = self
+            .current
+            .as_ref()
+            .and_then(|n| self.trees[self.tree].position(n));
         if let Some(row) = row {
             self.ui().invoke_reveal(self.tree as i32, row as i32);
         }
@@ -276,15 +323,20 @@ impl State {
                 format!("Song: {}", self.ws.song(*song).path.display())
             }
             Some(Node::List { list, .. }) => match self.ws.list(*list) {
-                Some(l) if l.file.path.as_os_str().is_empty() => "PlayList: no file".into(),
+                Some(l) if l.file.path.as_os_str().is_empty() => {
+                    "PlayList: no file".into()
+                }
                 Some(l) => format!("PlayList: {}", l.file.path.display()),
                 None => String::new(),
             },
             Some(Node::Missing { list, entry, .. }) => {
                 let list = self.ws.list(*list);
-                let item = list.and_then(|l| Some(&l.items[l.position(*entry)?].item));
+                let item = list
+                    .and_then(|l| Some(&l.items[l.position(*entry)?].item));
                 match item {
-                    Some(virtmus_core::workspace::Item::Missing(raw)) => format!("File not found: {}", raw.path),
+                    Some(virtmus_core::workspace::Item::Missing(raw)) => {
+                        format!("File not found: {}", raw.path)
+                    }
                     _ => String::new(),
                 }
             }
@@ -303,12 +355,20 @@ impl State {
 
     // ---- Dialogs
 
-    pub fn show_dialog(&mut self, kind: Dialog, title: &str, text: &str, buttons: &[&str], icon: &str) {
+    pub fn show_dialog(
+        &mut self,
+        kind: Dialog,
+        title: &str,
+        text: &str,
+        buttons: &[&str],
+        icon: &str,
+    ) {
         let ui = self.ui();
         let g = ui.global::<App>();
         g.set_dialog_title(title.into());
         g.set_dialog_text(text.into());
-        let buttons: Vec<SharedString> = buttons.iter().map(|b| (*b).into()).collect();
+        let buttons: Vec<SharedString> =
+            buttons.iter().map(|b| (*b).into()).collect();
         g.set_dialog_buttons(ModelRc::new(VecModel::from(buttons)));
         g.set_dialog_icon(icon.into());
         g.set_progress(0.0);
@@ -322,8 +382,16 @@ impl State {
         ui.invoke_focus_tree();
     }
 
-    /// Ask something. The answer is the number of the button, or -1 if the dialog was closed.
-    pub fn ask(&mut self, title: &str, text: &str, icon: &str, buttons: &[&str], then: impl FnOnce(&mut State, i32) + 'static) {
+    /// Ask something. The answer is the number of the button, or -1 if the
+    /// dialog was closed.
+    pub fn ask(
+        &mut self,
+        title: &str,
+        text: &str,
+        icon: &str,
+        buttons: &[&str],
+        then: impl FnOnce(&mut State, i32) + 'static,
+    ) {
         self.show_dialog(Dialog::Message, title, text, buttons, icon);
         self.answer = Some(Box::new(then));
     }
@@ -332,7 +400,13 @@ impl State {
         self.ask("VirtMus", text, "info", &["OK"], |_, _| {});
     }
 
-    pub fn input(&mut self, title: &str, text: &str, value: &str, then: impl FnOnce(&mut State, Option<String>) + 'static) {
+    pub fn input(
+        &mut self,
+        title: &str,
+        text: &str,
+        value: &str,
+        then: impl FnOnce(&mut State, Option<String>) + 'static,
+    ) {
         self.ui().global::<App>().set_dialog_input(value.into());
         self.show_dialog(Dialog::Input, title, text, &["OK", "Cancel"], "");
         self.answer = Some(Box::new(move |s, answer| {
@@ -349,31 +423,49 @@ impl State {
     }
 
     /// Offer to save, then go on unless that's cancelled or fails.
-    pub fn when_saved(&mut self, question: &str, then: impl FnOnce(&mut State) + 'static) {
+    pub fn when_saved(
+        &mut self,
+        question: &str,
+        then: impl FnOnce(&mut State) + 'static,
+    ) {
         self.commit_property();
         if !self.ws.is_dirty() {
             return then(self);
         }
         let text = format!("You have unsaved changes. {question}");
-        self.ask("Unsaved changes", &text, "question", &["Yes", "No", "Cancel"], |s, answer| {
-            if answer == 1 || (answer == 0 && s.save_all()) {
-                then(s);
-            }
-        });
+        self.ask(
+            "Unsaved changes",
+            &text,
+            "question",
+            &["Yes", "No", "Cancel"],
+            |s, answer| {
+                if answer == 1 || (answer == 0 && s.save_all()) {
+                    then(s);
+                }
+            },
+        );
     }
 
     // ---- Leaving
 
     pub fn exit(&mut self) {
         if self.live.is_some() {
-            // Give macOS time to put the desktop back, or it keeps an empty one.
+            // Give macOS time to put the desktop back, or it keeps an empty
+            // one.
             self.leave_live();
             let wait = if self.windowed { 0 } else { 1500 };
-            return Timer::single_shot(Duration::from_millis(wait), || with_state(State::exit));
+            return Timer::single_shot(Duration::from_millis(wait), || {
+                with_state(State::exit);
+            });
         }
         self.when_saved("Save all changes before leaving?", |s| {
             let ui = s.ui();
-            s.settings.layout = [ui.get_left_width(), ui.get_right_width(), ui.get_left_split(), ui.get_right_split()];
+            s.settings.layout = [
+                ui.get_left_width(),
+                ui.get_right_width(),
+                ui.get_left_split(),
+                ui.get_right_split(),
+            ];
             s.settings.open = [
                 ui.get_show_playlists(),
                 ui.get_show_tags(),
@@ -396,17 +488,22 @@ impl State {
         }
     }
 
-    /// Dropped files arrive one event at a time. Collect them, then open them together.
+    /// Dropped files arrive one event at a time. Collect them, then open them
+    /// together.
     fn file_dropped(&mut self, path: PathBuf) {
         self.dropped.push(path);
-        self.drop_timer.start(TimerMode::SingleShot, Duration::from_millis(150), || {
-            with_state(|s| {
-                let files = std::mem::take(&mut s.dropped);
-                if s.live.is_none() && s.answer.is_none() {
-                    s.open_files(files);
-                }
-            })
-        });
+        self.drop_timer.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(150),
+            || {
+                with_state(|s| {
+                    let files = std::mem::take(&mut s.dropped);
+                    if s.live.is_none() && s.answer.is_none() {
+                        s.open_files(files);
+                    }
+                });
+            },
+        );
     }
 }
 
@@ -415,33 +512,43 @@ fn connect(ui: &MainWindow) {
     g.on_command(|c| with_state(|s| s.command(&c)));
     g.on_answer(|a| with_state(|s| s.answered(a)));
     g.on_turn(|forward| with_state(|s| s.turn(forward)));
-    g.on_tree_press(|t, row, right, toggle, range| with_state(|s| s.tree_press(t, row, right, toggle, range)));
-    g.on_tree_click(|t, row, toggle, range| with_state(|s| s.tree_click(t, row, toggle, range)));
+    g.on_tree_press(|t, row, right, toggle, range| {
+        with_state(|s| s.tree_press(t, row, right, toggle, range));
+    });
+    g.on_tree_click(|t, row, toggle, range| {
+        with_state(|s| s.tree_click(t, row, toggle, range));
+    });
     g.on_tree_expand(|t, row| with_state(|s| s.tree_expand(t, row)));
     g.on_tree_double_click(|t, row| with_state(|s| s.tree_expand(t, row)));
-    g.on_end_search(|| with_state(|s| s.end_search()));
+    g.on_end_search(|| with_state(State::end_search));
     g.on_tree_key(|t, key, typing| {
         let mut used = false;
         with_state(|s| used = s.tree_key(t, &key, typing));
         used
     });
-    g.on_tree_drag(|position, copy| with_state(|s| s.tree_drag(position, copy)));
-    g.on_tree_drop(|| with_state(|s| s.tree_drop()));
-    g.on_tree_drag_cancel(|| with_state(|s| s.end_drag()));
+    g.on_tree_drag(|position, copy| {
+        with_state(|s| s.tree_drag(position, copy));
+    });
+    g.on_tree_drop(|| with_state(State::tree_drop));
+    g.on_tree_drag_cancel(|| with_state(State::end_drag));
     g.on_thumb_open(|i| with_state(|s| s.thumb_open(i as usize)));
     g.on_thumb_click(|i| with_state(|s| s.thumb_open(i as usize)));
-    g.on_thumb_move(|from, before| with_state(|s| s.thumb_move(from as usize, before as usize)));
-    g.on_property_edited(|i, text| with_state(|s| s.property_edited(i as usize, text.into())));
-    g.on_property_commit(|| with_state(|s| s.commit_property()));
+    g.on_thumb_move(|from, before| {
+        with_state(|s| s.thumb_move(from as usize, before as usize));
+    });
+    g.on_property_edited(|i, text| {
+        with_state(|s| s.property_edited(i as usize, text.into()));
+    });
+    g.on_property_commit(|| with_state(State::commit_property));
     g.on_property_cancel(|| with_state(|s| s.typed = None));
     g.on_canvas_resized(|w, h| with_state(|s| s.canvas_resized(w, h)));
     g.on_set_zoom(|z| with_state(|s| s.set_zoom(z)));
     g.on_draw(|kind, x, y, shift| with_state(|s| s.draw(kind, x, y, shift)));
     g.on_set_tool(|t| with_state(|s| s.set_tool(t)));
     g.on_pick_color(|c| with_state(|s| s.pick_color(c)));
-    g.on_brush_resized(|| with_state(|s| s.brush_resized()));
-    g.on_brush_faded(|| with_state(|s| s.brush_faded()));
-    g.on_deselect(|| with_state(|s| s.deselect()));
+    g.on_brush_resized(|| with_state(State::brush_resized));
+    g.on_brush_faded(|| with_state(State::brush_faded));
+    g.on_deselect(|| with_state(State::deselect));
     g.on_end_text(|keep| with_state(|s| s.end_text(keep)));
     g.on_set_scroll_amount(|p| with_state(|s| s.set_scroll_amount(p)));
     ui.on_resized(|| {
@@ -449,7 +556,7 @@ fn connect(ui: &MainWindow) {
             if s.live.is_some() {
                 s.live_layout();
             }
-        })
+        });
     });
     ui.on_key(|text| {
         let mut used = false;
@@ -465,8 +572,9 @@ fn connect(ui: &MainWindow) {
         with_state(State::exit);
         slint::CloseRequestResponse::KeepWindowShown
     });
-    // Slint only supports drags within the app, so take desktop drops from winit directly.
-    // winit 0.30 reports them on Windows, macOS and X11, but not on Wayland.
+    // Slint only supports drags within the app, so take desktop drops from
+    // winit directly. winit 0.30 reports them on Windows, macOS and X11, but
+    // not on Wayland.
     let weak = ui.as_weak();
     ui.window().on_winit_window_event(move |_, event| {
         if let Some(ui) = weak.upgrade() {
@@ -491,24 +599,32 @@ fn run() -> Result<()> {
     let mut settings = Settings::load();
     let temporary = args.library.is_some();
     if let Some(dir) = &args.library {
-        settings.playlist_dir = dir.clone();
-        settings.song_dir = dir.clone();
+        settings.playlist_dir.clone_from(dir);
+        settings.song_dir.clone_from(dir);
     }
     let ui = MainWindow::new().map_err(|e| e.to_string())?;
 
     let usage = usage::Usage::new(!temporary && !args.bench);
-    let engine = Arc::new(usage::Counted { engine, opened: usage.opened.clone() });
+    let engine = Arc::new(usage::Counted {
+        engine,
+        opened: usage.opened.clone(),
+    });
     let renderer = Arc::new(Renderer::new(engine));
-    let threads = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 6);
+    let threads = std::thread::available_parallelism()
+        .map_or(2, |n| n.get() / 2)
+        .clamp(1, 6);
     let queue = RenderQueue::new(threads, renderer.clone(), |id, result| {
-        // Copy the pixels here, on the worker, to keep the UI thread free for animation.
-        let pixels = result.map(|b| SharedPixelBuffer::clone_from_slice(&b.rgba, b.width, b.height));
+        // Copy the pixels here, on the worker, to keep the UI thread free for
+        // animation.
+        let pixels = result.map(|b| {
+            SharedPixelBuffer::clone_from_slice(&b.rgba, b.width, b.height)
+        });
         let _ = slint::invoke_from_event_loop(move || {
             with_state(|s| match id.purpose {
                 Purpose::Live => s.live_page_done(id, pixels),
                 Purpose::Editor => s.editor_done(id, pixels),
                 Purpose::Thumbs => s.thumb_done(id, pixels),
-            })
+            });
         });
     });
 
@@ -545,13 +661,13 @@ fn run() -> Result<()> {
         selection: vec![],
         current: None,
         anchor: None,
-        clipboard: Default::default(),
+        clipboard: commands::Clipboard::default(),
         drag: None,
         search: None,
         properties: vec![],
         typed: None,
-        shown: Default::default(),
-        editor: Default::default(),
+        shown: pages::Shown::default(),
+        editor: pages::Editor::default(),
         live: None,
         next_set: 0,
         answer: None,
@@ -566,21 +682,38 @@ fn run() -> Result<()> {
     connect(&ui);
     ui.show().map_err(|e| e.to_string())?;
 
-    let Arguments { playlist, live, bench, files, .. } = args;
+    let Arguments {
+        playlist,
+        live,
+        bench,
+        files,
+        ..
+    } = args;
     let bench_timer: Rc<RefCell<Option<Timer>>> = Rc::default();
     let bench_started = bench_timer.clone();
     with_state(|s| {
         s.reload(move |s| {
             if let Some(name) = playlist {
-                match s.ws.lists.iter().find(|l| l.name().eq_ignore_ascii_case(&name)).map(|l| l.id) {
+                match s
+                    .ws
+                    .lists
+                    .iter()
+                    .find(|l| l.name().eq_ignore_ascii_case(&name))
+                    .map(|l| l.id)
+                {
                     Some(list) => s.select_one(Node::List { tag: None, list }),
-                    None => s.message(&format!("No playlist is called {name}")),
+                    None => {
+                        s.message(&format!("No playlist is called {name}"));
+                    }
                 }
             }
             if !files.is_empty() {
                 s.open_arguments(files);
             } else if s.settings.song_dir.as_os_str().is_empty() {
-                s.message("Welcome to VirtMus.\n\nPlease choose the folders with your playlists and songs in File > Open Music Folder.");
+                s.message(
+                    "Welcome to VirtMus.\n\nPlease choose the folders with \
+                     your playlists and songs in File > Open Music Folder.",
+                );
             }
             if live {
                 s.command("go-live");
@@ -592,7 +725,7 @@ fn run() -> Result<()> {
             if bench {
                 *bench_started.borrow_mut() = Some(stats::start(&s.ui()));
             }
-        })
+        });
     });
     ui.run().map_err(|e| e.to_string())
 }

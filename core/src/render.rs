@@ -1,4 +1,5 @@
-//! Turns one song page (PDF page or image, plus annotations and rotation) into pixels.
+//! Turns one song page (PDF page or image, plus annotations and rotation) into
+//! pixels.
 
 use crate::annot::{self, Annotation};
 use crate::engine::{PdfDoc, PdfEngine};
@@ -33,7 +34,11 @@ pub struct PageSource {
 impl PageSource {
     /// Displayed size, in arbitrary units: only the aspect ratio matters.
     pub fn size(&self) -> (f32, f32) {
-        if self.rotation.swaps_axes() { (self.native.1, self.native.0) } else { self.native }
+        if self.rotation.swaps_axes() {
+            (self.native.1, self.native.0)
+        } else {
+            self.native
+        }
     }
 
     /// The coordinate space annotations are drawn in.
@@ -49,7 +54,8 @@ pub enum Layer {
     Finished,
     /// Just the page, not rotated.
     Page,
-    /// Just the annotations on a transparent background (premultiplied), not rotated.
+    /// Just the annotations on a transparent background (premultiplied), not
+    /// rotated.
     Annotation,
 }
 
@@ -63,12 +69,16 @@ const MAX_OPEN_DOCS: usize = 6;
 const LETTER: (f32, f32) = (612.0, 792.0);
 
 pub fn is_pdf(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
 
 impl Renderer {
     pub fn new(engine: Arc<dyn PdfEngine>) -> Self {
-        Self { engine, docs: Mutex::default() }
+        Self {
+            engine,
+            docs: Mutex::default(),
+        }
     }
 
     pub fn engine_name(&self) -> &'static str {
@@ -82,7 +92,8 @@ impl Renderer {
             docs.push(hit.clone());
             return Ok(hit.1);
         }
-        // Opened under the lock so that several workers don't load the same large file at once.
+        // Opened under the lock so that several workers don't load the same
+        // large file at once.
         let doc = self.engine.open(path)?;
         if docs.len() >= MAX_OPEN_DOCS {
             docs.remove(0);
@@ -95,16 +106,27 @@ impl Renderer {
         guard(|| Ok(self.doc(path)?.page_count()))
     }
 
-    /// Resolve and measure every page of a song. Reads files, so keep it off the UI thread.
+    /// Resolve and measure every page of a song. Reads files, so keep it off
+    /// the UI thread.
     pub fn prepare(&self, song: &Song, library: &Library) -> Vec<PageSource> {
-        song.pages.iter().map(|p| self.prepare_page(p, &song.path, library)).collect()
+        song.pages
+            .iter()
+            .map(|p| self.prepare_page(p, &song.path, library))
+            .collect()
     }
 
-    pub fn prepare_page(&self, page: &Page, song: &Path, library: &Library) -> PageSource {
+    pub fn prepare_page(
+        &self,
+        page: &Page,
+        song: &Path,
+        library: &Library,
+    ) -> PageSource {
         let measured = library
             .resolve(&page.source, song)
             .ok_or_else(|| format!("File not found:\n{}", page.source.path))
-            .and_then(|path| Ok((self.native_size(&path, page.page_num)?, path)));
+            .and_then(|path| {
+                Ok((self.native_size(&path, page.page_num)?, path))
+            });
         let (native, file) = match measured {
             Ok((size, path)) => (size, Ok(path)),
             Err(e) => (LETTER, Err(e)),
@@ -129,18 +151,37 @@ impl Renderer {
                 image_size(path)
             }
         })?;
-        if w >= 1.0 && h >= 1.0 { Ok((w, h)) } else { Err("The page has no size".into()) }
+        if w >= 1.0 && h >= 1.0 {
+            Ok((w, h))
+        } else {
+            Err("The page has no size".into())
+        }
     }
 
-    /// Render to `width` x `height` pixels (for `Finished`, measured after rotation).
-    pub fn render(&self, page: &PageSource, layer: Layer, width: u32, height: u32) -> Result<Bitmap> {
+    /// Render to `width` x `height` pixels (for `Finished`, measured after
+    /// rotation).
+    pub fn render(
+        &self,
+        page: &PageSource,
+        layer: Layer,
+        width: u32,
+        height: u32,
+    ) -> Result<Bitmap> {
         let path = page.file.as_ref().map_err(Clone::clone)?;
         let (width, height) = (width.max(1), height.max(1));
         let turned = layer == Layer::Finished && page.rotation.swaps_axes();
-        let (w, h) = if turned { (height, width) } else { (width, height) };
+        let (w, h) = if turned {
+            (height, width)
+        } else {
+            (width, height)
+        };
         guard(|| {
             let mut bitmap = if layer == Layer::Annotation {
-                Bitmap { width: w, height: h, rgba: vec![0; w as usize * h as usize * 4] }
+                Bitmap {
+                    width: w,
+                    height: h,
+                    rgba: vec![0; w as usize * h as usize * 4],
+                }
             } else if is_pdf(path) {
                 self.doc(path)?.render(page.page_num, w, h)?
             } else {
@@ -148,11 +189,17 @@ impl Renderer {
             };
             if let (Some(a), true) = (&page.annotation, layer != Layer::Page) {
                 // A bad annotation shouldn't hide the music.
-                if let Err(e) = draw_annotation(&mut bitmap, &a.svg, page.canvas()) {
+                if let Err(e) =
+                    draw_annotation(&mut bitmap, &a.svg, page.canvas())
+                {
                     eprintln!("{}: annotation skipped: {e}", path.display());
                 }
             }
-            Ok(if layer == Layer::Finished { rotate(bitmap, page.rotation) } else { bitmap })
+            Ok(if layer == Layer::Finished {
+                rotate(bitmap, page.rotation)
+            } else {
+                bitmap
+            })
         })
     }
 }
@@ -160,7 +207,13 @@ impl Renderer {
 /// Save as a JPEG file.
 pub fn write_jpg(bitmap: Bitmap, path: &Path) -> Result<()> {
     let (w, h) = (bitmap.width, bitmap.height);
-    let rgb: Vec<u8> = bitmap.rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let rgb: Vec<u8> = bitmap
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect();
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)
         .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
@@ -174,7 +227,8 @@ pub fn image_size(path: &Path) -> Result<(f32, f32)> {
     Ok((w as f32, h as f32))
 }
 
-/// PDF and image decoders can panic on malformed files. Report that instead of losing a worker.
+/// PDF and image decoders can panic on malformed files. Report that instead of
+/// losing a worker.
 fn guard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
         .unwrap_or_else(|_| Err("The decoder crashed on this file".into()))
@@ -189,11 +243,22 @@ fn render_image(path: &Path, w: u32, h: u32) -> Result<Bitmap> {
         }
         p[3] = 255;
     }
-    let src = Image::from_vec_u8(src.width(), src.height(), src.into_raw(), PixelType::U8x4)
-        .map_err(|e| e.to_string())?;
+    let src = Image::from_vec_u8(
+        src.width(),
+        src.height(),
+        src.into_raw(),
+        PixelType::U8x4,
+    )
+    .map_err(|e| e.to_string())?;
     let mut dst = Image::new(w, h, PixelType::U8x4);
-    Resizer::new().resize(&src, &mut dst, None).map_err(|e| e.to_string())?;
-    Ok(Bitmap { width: w, height: h, rgba: dst.into_vec() })
+    Resizer::new()
+        .resize(&src, &mut dst, None)
+        .map_err(|e| e.to_string())?;
+    Ok(Bitmap {
+        width: w,
+        height: h,
+        rgba: dst.into_vec(),
+    })
 }
 
 pub(crate) fn parse_svg(svg: &str) -> Result<usvg::Tree> {
@@ -206,23 +271,56 @@ pub(crate) fn parse_svg(svg: &str) -> Result<usvg::Tree> {
             fonts
         })
     });
-    let opt = usvg::Options { font_family: "sans-serif".into(), ..Default::default() };
-    let resolvers = usvg::Resolvers { font: &*FONTS, ..Default::default() };
+    let opt = usvg::Options {
+        font_family: "sans-serif".into(),
+        ..Default::default()
+    };
+    let resolvers = usvg::Resolvers {
+        font: &*FONTS,
+        ..Default::default()
+    };
     usvg::Tree::from_str(svg, &opt, &resolvers).map_err(|e| e.to_string())
 }
 
-/// Text without a font isn't drawn at all, and on Linux the standard names can lead to fonts that
-/// aren't installed. Let those names stand for a font that is.
+/// Text without a font isn't drawn at all, and on Linux the standard names can
+/// lead to fonts that aren't installed. Let those names stand for a font that
+/// is.
 fn use_installed_fonts(fonts: &mut fontdb::Database) {
     use fontdb::{Database, Family, Query, Style};
-    let has = |fonts: &Database, f: Family| fonts.query(&Query { families: &[f], ..Default::default() }).is_some();
-    let usual = ["Arial", "Liberation Sans", "DejaVu Sans", "Noto Sans", "Open Sans", "Roboto", "Ubuntu", "Cantarell", "FreeSans"];
-    let known = usual.into_iter().find(|name| has(fonts, Family::Name(name))).map(String::from);
-    let any = || {
-        let plain = fonts.faces().find(|f| f.style == Style::Normal && !f.monospaced);
-        plain.or_else(|| fonts.faces().next()).and_then(|f| Some(f.families.first()?.0.clone()))
+    let has = |fonts: &Database, f: Family| {
+        fonts
+            .query(&Query {
+                families: &[f],
+                ..Default::default()
+            })
+            .is_some()
     };
-    let Some(name) = known.or_else(any) else { return };
+    let usual = [
+        "Arial",
+        "Liberation Sans",
+        "DejaVu Sans",
+        "Noto Sans",
+        "Open Sans",
+        "Roboto",
+        "Ubuntu",
+        "Cantarell",
+        "FreeSans",
+    ];
+    let known = usual
+        .into_iter()
+        .find(|name| has(fonts, Family::Name(name)))
+        .map(String::from);
+    let any = || {
+        let plain = fonts
+            .faces()
+            .find(|f| f.style == Style::Normal && !f.monospaced);
+        plain
+            .or_else(|| fonts.faces().next())
+            .and_then(|f| Some(f.families.first()?.0.clone()))
+    };
+    let Some(name) = known.or_else(any) else {
+        return;
+    };
     if !has(fonts, Family::SansSerif) {
         fonts.set_sans_serif_family(name.clone());
     }
@@ -232,12 +330,19 @@ fn use_installed_fonts(fonts: &mut fontdb::Database) {
     }
 }
 
-/// Draw an annotation over the unrotated page. `canvas` is the area the page covers in the SVG.
-fn draw_annotation(bitmap: &mut Bitmap, svg: &str, canvas: (f32, f32)) -> Result<()> {
+/// Draw an annotation over the unrotated page. `canvas` is the area the page
+/// covers in the SVG.
+fn draw_annotation(
+    bitmap: &mut Bitmap,
+    svg: &str,
+    canvas: (f32, f32),
+) -> Result<()> {
     let tree = parse_svg(svg)?;
-    let size = tiny_skia::IntSize::from_wh(bitmap.width, bitmap.height).ok_or("Empty page")?;
-    let mut pixmap = tiny_skia::Pixmap::from_vec(std::mem::take(&mut bitmap.rgba), size)
-        .ok_or("Bad pixel buffer")?;
+    let size = tiny_skia::IntSize::from_wh(bitmap.width, bitmap.height)
+        .ok_or("Empty page")?;
+    let mut pixmap =
+        tiny_skia::Pixmap::from_vec(std::mem::take(&mut bitmap.rgba), size)
+            .ok_or("Bad pixel buffer")?;
     let scale = tiny_skia::Transform::from_scale(
         bitmap.width as f32 / canvas.0,
         bitmap.height as f32 / canvas.1,
@@ -251,13 +356,18 @@ fn rotate(b: Bitmap, rotation: Rotation) -> Bitmap {
     if rotation == Rotation::R0 {
         return b;
     }
-    let img = RgbaImage::from_raw(b.width, b.height, b.rgba).expect("buffer matches its size");
+    let img = RgbaImage::from_raw(b.width, b.height, b.rgba)
+        .expect("buffer matches its size");
     let img = match rotation {
         Rotation::R90 => image::imageops::rotate90(&img),
         Rotation::R180 => image::imageops::rotate180(&img),
         _ => image::imageops::rotate270(&img),
     };
-    Bitmap { width: img.width(), height: img.height(), rgba: img.into_raw() }
+    Bitmap {
+        width: img.width(),
+        height: img.height(),
+        rgba: img.into_raw(),
+    }
 }
 
 #[cfg(test)]
@@ -272,9 +382,18 @@ mod tests {
         fonts.load_system_fonts();
         fonts.set_sans_serif_family("Not installed");
         fonts.set_serif_family("Not installed");
-        let found = |fonts: &fontdb::Database, f| fonts.query(&Query { families: &[f], ..Default::default() }).is_some();
+        let found = |fonts: &fontdb::Database, f| {
+            fonts
+                .query(&Query {
+                    families: &[f],
+                    ..Default::default()
+                })
+                .is_some()
+        };
         assert!(!found(&fonts, Family::SansSerif));
         use_installed_fonts(&mut fonts);
-        assert!(found(&fonts, Family::SansSerif) && found(&fonts, Family::Serif));
+        assert!(
+            found(&fonts, Family::SansSerif) && found(&fonts, Family::Serif)
+        );
     }
 }

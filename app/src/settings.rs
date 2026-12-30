@@ -27,7 +27,8 @@ pub struct Settings {
     /// How much of a page to scroll. 0 shows one page at a time.
     pub scroll_percent: i32,
     pub scroll_vertical: bool,
-    /// Window layout: left, right (widths), left, right (shares of the height).
+    /// Window layout: left, right (widths), left, right (shares of the
+    /// height).
     pub layout: [f32; 4],
     /// PlayList, Tags, Annotations, Thumbs, Properties.
     pub open: [bool; 5],
@@ -66,11 +67,31 @@ impl Default for Settings {
             layout: [256.0, 256.0, 0.5, 0.5],
             open: [true; 5],
             brushes: [
-                ToolBrush { rgb: RED, opacity: 100.0, size: 3.0 },
-                ToolBrush { rgb: YELLOW, opacity: 45.0, size: 16.0 },
-                ToolBrush { rgb: RED, opacity: 100.0, size: 3.0 },
-                ToolBrush { rgb: YELLOW, opacity: 45.0, size: 6.0 },
-                ToolBrush { rgb: RED, opacity: 100.0, size: 22.0 },
+                ToolBrush {
+                    rgb: RED,
+                    opacity: 100.0,
+                    size: 3.0,
+                },
+                ToolBrush {
+                    rgb: YELLOW,
+                    opacity: 45.0,
+                    size: 16.0,
+                },
+                ToolBrush {
+                    rgb: RED,
+                    opacity: 100.0,
+                    size: 3.0,
+                },
+                ToolBrush {
+                    rgb: YELLOW,
+                    opacity: 45.0,
+                    size: 6.0,
+                },
+                ToolBrush {
+                    rgb: RED,
+                    opacity: 100.0,
+                    size: 22.0,
+                },
             ],
             check_updates: true,
             update_url: String::new(),
@@ -90,20 +111,28 @@ pub fn file() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("VIRTMUS_SETTINGS") {
         return Some(path.into());
     }
-    let var = |name| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let var = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
     let dir = if cfg!(windows) {
         var("APPDATA")?.join("VirtMus")
     } else if cfg!(target_os = "macos") {
         var("HOME")?.join("Library/Application Support/VirtMus")
     } else {
-        var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?.join("virtmus")
+        var("XDG_CONFIG_HOME")
+            .or_else(|| Some(var("HOME")?.join(".config")))?
+            .join("virtmus")
     };
     Some(dir.join("settings.txt"))
 }
 
 impl Settings {
     pub fn load() -> Self {
-        file().and_then(|f| std::fs::read_to_string(f).ok()).map_or_else(Self::default, |t| Self::parse(&t))
+        file()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .map_or_else(Self::default, |t| Self::parse(&t))
     }
 
     fn parse(text: &str) -> Self {
@@ -115,10 +144,16 @@ impl Settings {
                 "song_dir" => s.song_dir = value.into(),
                 "svg_editor" => s.svg_editor = value.into(),
                 "rotation" => s.rotation = num.unwrap_or(0).rem_euclid(4),
-                "scroll_percent" => s.scroll_percent = num.unwrap_or(100).clamp(0, 100),
+                "scroll_percent" => {
+                    s.scroll_percent = num.unwrap_or(100).clamp(0, 100);
+                }
                 "scroll_vertical" => s.scroll_vertical = value == "true",
                 "layout" => {
-                    for (to, v) in s.layout.iter_mut().zip(value.split(' ').filter_map(|v| v.parse().ok())) {
+                    for (to, v) in s
+                        .layout
+                        .iter_mut()
+                        .zip(value.split(' ').filter_map(|v| v.parse().ok()))
+                    {
                         *to = v;
                     }
                 }
@@ -129,10 +164,17 @@ impl Settings {
                 }
                 "brushes" => {
                     for (to, v) in s.brushes.iter_mut().zip(value.split(' ')) {
-                        let v: Vec<f32> = v.split(',').filter_map(|v| v.parse().ok()).collect();
+                        let v: Vec<f32> = v
+                            .split(',')
+                            .filter_map(|v| v.parse().ok())
+                            .collect();
                         if let [r, g, b, opacity, size] = v[..] {
                             let rgb = [r as u8, g as u8, b as u8];
-                            *to = ToolBrush { rgb, opacity: opacity.clamp(1.0, 100.0), size: size.clamp(1.0, 100.0) };
+                            *to = ToolBrush {
+                                rgb,
+                                opacity: opacity.clamp(1.0, 100.0),
+                                size: size.clamp(1.0, 100.0),
+                            };
                         }
                     }
                 }
@@ -140,7 +182,12 @@ impl Settings {
                 "update_url" => s.update_url = value.into(),
                 "update_checked" => s.update_checked = num.unwrap_or(0),
                 "skip_version" => s.skip_version = value.into(),
-                "upload_stats" => s.upload = Upload::ALL.into_iter().find(|u| u.name() == value).unwrap_or_default(),
+                "upload_stats" => {
+                    s.upload = Upload::ALL
+                        .into_iter()
+                        .find(|u| u.name() == value)
+                        .unwrap_or_default();
+                }
                 "stats_url" => s.stats_url = value.into(),
                 "install_id" => s.install_id = value.parse().unwrap_or(0),
                 "app_version" => s.app_version = value.into(),
@@ -159,9 +206,11 @@ impl Settings {
             format!("{red},{green},{blue},{},{}", b.opacity, b.size)
         });
         format!(
-            "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\nscroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\nbrushes={}\n\
-             check_updates={}\nupdate_url={}\nupdate_checked={}\nskip_version={}\n\
-             upload_stats={}\nstats_url={}\ninstall_id={}\napp_version={}\nprev_version={}\nlaunches={}\n",
+            "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\n\
+             scroll_percent={}\nscroll_vertical={}\nlayout={}\nopen={}\n\
+             brushes={}\ncheck_updates={}\nupdate_url={}\nupdate_checked={}\n\
+             skip_version={}\nupload_stats={}\nstats_url={}\ninstall_id={}\n\
+             app_version={}\nprev_version={}\nlaunches={}\n",
             self.playlist_dir.display(),
             self.song_dir.display(),
             self.svg_editor.display(),
@@ -185,9 +234,11 @@ impl Settings {
     }
 
     pub fn save(&self) -> Result<()> {
-        let path = file().ok_or("There is no folder to keep the options in")?;
+        let path =
+            file().ok_or("There is no folder to keep the options in")?;
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         model::write_file(&path, self.to_text().as_bytes())
     }
@@ -212,7 +263,11 @@ mod tests {
             upload: Upload::Maybe,
             install_id: i64::MAX,
             launches: 7,
-            brushes: [ToolBrush { rgb: [1, 2, 3], opacity: 50.0, size: 4.0 }; 5],
+            brushes: [ToolBrush {
+                rgb: [1, 2, 3],
+                opacity: 50.0,
+                size: 4.0,
+            }; 5],
             ..Default::default()
         };
         assert_eq!(Settings::parse(&s.to_text()), s);

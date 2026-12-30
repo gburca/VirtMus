@@ -1,4 +1,5 @@
-//! The `.song.xml` and `.playlist.xml` formats: reads all versions, writes 4.30.
+//! The `.song.xml` and `.playlist.xml` formats: reads all versions, writes
+//! 4.30.
 
 use crate::annot::Annotation;
 use crate::Result;
@@ -25,7 +26,10 @@ impl Rotation {
     pub const ALL: [Self; 4] = [Self::R0, Self::R90, Self::R180, Self::R270];
 
     pub fn parse(s: &str) -> Self {
-        Self::ALL.into_iter().find(|r| r.name() == s).unwrap_or_default()
+        Self::ALL
+            .into_iter()
+            .find(|r| r.name() == s)
+            .unwrap_or_default()
     }
 
     pub fn name(self) -> &'static str {
@@ -45,30 +49,51 @@ impl Rotation {
 /// Where a song's page or a playlist's song is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileRef {
-    /// The full path, often from another machine. Older files have only this one.
+    /// The full path, often from another machine. Older files have only this
+    /// one.
     pub path: String,
-    /// The way there from the folder of the file that names it, with `/` between folders.
+    /// The way there from the folder of the file that names it, with `/`
+    /// between folders.
     pub relative: Option<String>,
 }
 
 impl From<&Path> for FileRef {
     fn from(path: &Path) -> Self {
         let path = path.to_string_lossy();
-        // What canonicalize() puts before `C:\` on Windows means nothing to other programs.
-        let plain = path.strip_prefix(r"\\?\").filter(|p| p.as_bytes().get(1) == Some(&b':'));
-        Self { path: plain.unwrap_or(&path).to_string(), relative: None }
+        // What canonicalize() puts before `C:\` on Windows means nothing to
+        // other programs.
+        let plain = path
+            .strip_prefix(r"\\?\")
+            .filter(|p| p.as_bytes().get(1) == Some(&b':'));
+        Self {
+            path: plain.unwrap_or(&path).to_string(),
+            relative: None,
+        }
     }
 }
 
 impl FileRef {
     fn read(node: Node) -> Option<Self> {
-        let relative = node.attribute("relative").filter(|r| !r.is_empty()).map(Into::into);
-        Some(Self { path: node.text()?.trim().to_string(), relative })
+        let relative = node
+            .attribute("relative")
+            .filter(|r| !r.is_empty())
+            .map(Into::into);
+        Some(Self {
+            path: node.text()?.trim().to_string(),
+            relative,
+        })
     }
 
     fn attribute(&self) -> String {
-        let quoted = |r| escape(r).replace('"', "&quot;").replace('\n', "&#10;").replace('\t', "&#9;");
-        self.relative.as_deref().map_or(String::new(), |r| format!(" relative=\"{}\"", quoted(r)))
+        let quoted = |r| {
+            escape(r)
+                .replace('"', "&quot;")
+                .replace('\n', "&#10;")
+                .replace('\t', "&#9;")
+        };
+        self.relative
+            .as_deref()
+            .map_or(String::new(), |r| format!(" relative=\"{}\"", quoted(r)))
     }
 }
 
@@ -100,8 +125,13 @@ impl Page {
         }
     }
 
+    #[must_use]
     pub fn duplicate(&self) -> Self {
-        Self { uid: next_uid(), dirty: true, ..self.clone() }
+        Self {
+            uid: next_uid(),
+            dirty: true,
+            ..self.clone()
+        }
     }
 
     pub fn is_pdf(&self) -> bool {
@@ -176,12 +206,16 @@ pub fn name_from_file(path: &str) -> String {
             return stem.to_string();
         }
     }
-    file.rsplit_once('.').map_or(file, |(stem, _)| stem).to_string()
+    file.rsplit_once('.')
+        .map_or(file, |(stem, _)| stem)
+        .to_string()
 }
 
 /// Tags are separated by spaces or commas.
 pub fn split_tags(tags: Option<&str>) -> impl Iterator<Item = &str> {
-    tags.unwrap_or("").split([',', ' ', '\t', '\n', '\r']).filter(|t| !t.is_empty())
+    tags.unwrap_or("")
+        .split([',', ' ', '\t', '\n', '\r'])
+        .filter(|t| !t.is_empty())
 }
 
 fn child_text(node: Node, tag: &str) -> Option<String> {
@@ -193,10 +227,12 @@ fn child_text(node: Node, tag: &str) -> Option<String> {
 }
 
 fn read(path: &Path) -> Result<String> {
-    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+    std::fs::read_to_string(path)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Replace a file in one step, so that a crash or full disk can't leave half a file behind.
+/// Replace a file in one step, so that a crash or full disk can't leave half a
+/// file behind.
 pub fn write_file(path: &Path, data: &[u8]) -> Result<()> {
     // Follow links: replace the file they point to, not the link.
     let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
@@ -236,8 +272,16 @@ fn escape(s: &str) -> String {
     out
 }
 
-fn write_header(root: &str, name: &Option<String>, tags: &Option<String>, notes: &Option<String>) -> String {
-    let mut x = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<{root} version=\"{FORMAT_VERSION}\">\n");
+fn write_header(
+    root: &str,
+    name: Option<&str>,
+    tags: Option<&str>,
+    notes: Option<&str>,
+) -> String {
+    let mut x = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<{root} \
+         version=\"{FORMAT_VERSION}\">\n"
+    );
     for (tag, value) in [("Name", name), ("Tags", tags), ("Notes", notes)] {
         if let Some(v) = value {
             let _ = writeln!(x, "  <{tag}>{}</{tag}>", escape(v));
@@ -252,7 +296,8 @@ impl Song {
     }
 
     pub fn parse(xml: &str, path: &Path) -> Result<Self> {
-        let doc = Document::parse(xml).map_err(|e| format!("{}: {e}", path.display()))?;
+        let doc = Document::parse(xml)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         let root = doc.root_element();
         if root.tag_name().name() != "song" {
             return Err(format!("{}: not a song file", path.display()));
@@ -261,16 +306,28 @@ impl Song {
             .descendants()
             .filter(|n| n.has_tag_name("page"))
             .filter_map(|p| {
-                let src = p.children().find(|n| n.has_tag_name("sourceFile"))?;
-                let annotation = p.children().find(|n| n.has_tag_name("annotationSVG"));
+                let src =
+                    p.children().find(|n| n.has_tag_name("sourceFile"))?;
+                let annotation =
+                    p.children().find(|n| n.has_tag_name("annotationSVG"));
                 Some(Page {
                     uid: next_uid(),
                     name: child_text(p, "name"),
                     source: FileRef::read(src)?,
-                    page_num: src.attribute("pageNum").and_then(|n| n.parse().ok()).unwrap_or(0),
-                    rotation: Rotation::parse(&child_text(p, "rotation").unwrap_or_default()),
+                    page_num: src
+                        .attribute("pageNum")
+                        .and_then(|n| n.parse().ok())
+                        .unwrap_or(0),
+                    rotation: Rotation::parse(
+                        &child_text(p, "rotation").unwrap_or_default(),
+                    ),
                     annotation: annotation.and_then(|a| {
-                        let size = |n| a.attribute(n)?.parse::<f32>().ok().filter(|v| *v > 1.0);
+                        let size = |n| {
+                            a.attribute(n)?
+                                .parse::<f32>()
+                                .ok()
+                                .filter(|v| *v > 1.0)
+                        };
                         let svg = a.text()?.trim();
                         (!svg.is_empty()).then(|| Annotation {
                             svg: svg.into(),
@@ -291,25 +348,53 @@ impl Song {
     }
 
     pub fn display_name(&self) -> String {
-        self.name.clone().unwrap_or_else(|| name_from_file(&self.path.to_string_lossy()))
+        self.name
+            .clone()
+            .unwrap_or_else(|| name_from_file(&self.path.to_string_lossy()))
     }
 
     pub fn to_xml(&self) -> String {
-        let mut x = write_header("song", &self.name, &self.tags, &self.notes);
+        let mut x = write_header(
+            "song",
+            self.name.as_deref(),
+            self.tags.as_deref(),
+            self.notes.as_deref(),
+        );
         x.push_str("  <Pages>\n");
         for p in &self.pages {
             x.push_str("    <page>\n");
             if let Some(name) = &p.name {
                 let _ = writeln!(x, "      <name>{}</name>", escape(name));
             }
-            let num = if p.is_pdf() { format!(" pageNum=\"{}\"", p.page_num) } else { String::new() };
-            let _ = writeln!(x, "      <sourceFile{num}{}>{}</sourceFile>", p.source.attribute(), escape(&p.source.path));
-            let _ = writeln!(x, "      <rotation>{}</rotation>", p.rotation.name());
+            let num = if p.is_pdf() {
+                format!(" pageNum=\"{}\"", p.page_num)
+            } else {
+                String::new()
+            };
+            let _ = writeln!(
+                x,
+                "      <sourceFile{num}{}>{}</sourceFile>",
+                p.source.attribute(),
+                escape(&p.source.path)
+            );
+            let _ = writeln!(
+                x,
+                "      <rotation>{}</rotation>",
+                p.rotation.name()
+            );
             if let Some(a) = &p.annotation {
                 let size = a.saved_size.map_or(String::new(), |(w, h)| {
-                    format!(" width=\"{}\" height=\"{}\"", w.round(), h.round())
+                    format!(
+                        " width=\"{}\" height=\"{}\"",
+                        w.round(),
+                        h.round()
+                    )
                 });
-                let _ = writeln!(x, "      <annotationSVG{size}>{}</annotationSVG>", escape(&a.svg));
+                let _ = writeln!(
+                    x,
+                    "      <annotationSVG{size}>{}</annotationSVG>",
+                    escape(&a.svg)
+                );
             }
             x.push_str("    </page>\n");
         }
@@ -324,7 +409,8 @@ impl Playlist {
     }
 
     pub fn parse(xml: &str, path: &Path) -> Result<Self> {
-        let doc = Document::parse(xml).map_err(|e| format!("{}: {e}", path.display()))?;
+        let doc = Document::parse(xml)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         let root = doc.root_element();
         if root.tag_name().name() != "PlayList" {
             return Err(format!("{}: not a playlist file", path.display()));
@@ -343,14 +429,26 @@ impl Playlist {
     }
 
     pub fn display_name(&self) -> String {
-        self.name.clone().unwrap_or_else(|| name_from_file(&self.path.to_string_lossy()))
+        self.name
+            .clone()
+            .unwrap_or_else(|| name_from_file(&self.path.to_string_lossy()))
     }
 
     pub fn to_xml(&self) -> String {
-        let mut x = write_header("PlayList", &self.name, &self.tags, &self.notes);
+        let mut x = write_header(
+            "PlayList",
+            self.name.as_deref(),
+            self.tags.as_deref(),
+            self.notes.as_deref(),
+        );
         x.push_str("  <SongFiles>\n");
         for s in &self.songs {
-            let _ = writeln!(x, "    <file{}>{}</file>", s.attribute(), escape(&s.path));
+            let _ = writeln!(
+                x,
+                "    <file{}>{}</file>",
+                s.attribute(),
+                escape(&s.path)
+            );
         }
         x.push_str("  </SongFiles>\n</PlayList>\n");
         x

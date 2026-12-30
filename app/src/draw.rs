@@ -1,4 +1,5 @@
-//! What the mouse does on the page in the Annotations window: drawing, picking, erasing, typing.
+//! What the mouse does on the page in the Annotations window: drawing,
+//! picking, erasing, typing.
 
 use crate::{settings::ToolBrush, App, State, Tool};
 use slint::{Color, ComponentHandle, Image, SharedPixelBuffer};
@@ -15,12 +16,16 @@ const REACH: f32 = 6.0;
 /// Below this a press is a click and not a drag.
 const DRAG: f32 = 3.0;
 
+/// An annotation that isn't kept yet. It's `None` if nothing is left of it.
+pub struct Draft(pub Option<Annotation>);
+
 #[derive(Default)]
 pub struct Drawing {
     /// In canvas units.
     pub stroke: Vec<Point>,
-    /// What to show instead of the page's annotation while something is going on.
-    pub draft: Option<Option<Annotation>>,
+    /// What to show instead of the page's annotation while something is going
+    /// on.
+    pub draft: Option<Draft>,
     /// The marks of what's shown, once they were needed.
     marks: Option<(Annotation, Rc<Marks>)>,
     selected: Option<usize>,
@@ -68,7 +73,10 @@ fn straighten(from: Point, to: Point) -> Point {
     let step = std::f32::consts::FRAC_PI_4;
     let angle = ((to.1 - from.1).atan2(to.0 - from.0) / step).round() * step;
     let along = (to.0 - from.0) * angle.cos() + (to.1 - from.1) * angle.sin();
-    (round(from.0 + along * angle.cos()), round(from.1 + along * angle.sin()))
+    (
+        round(from.0 + along * angle.cos()),
+        round(from.1 + along * angle.sin()),
+    )
 }
 
 impl State {
@@ -107,7 +115,11 @@ impl State {
         let ui = self.ui();
         let g = ui.global::<App>();
         let c = g.get_brush();
-        ([c.red(), c.green(), c.blue()], g.get_brush_opacity().round(), g.get_brush_size().round())
+        (
+            [c.red(), c.green(), c.blue()],
+            g.get_brush_opacity().round(),
+            g.get_brush_size().round(),
+        )
     }
 
     fn show_brush(&self, b: ToolBrush) {
@@ -121,13 +133,30 @@ impl State {
     fn show_size(&self, kind: Kind, wide: bool) {
         let ui = self.ui();
         let g = ui.global::<App>();
-        g.set_size_label(if kind == Kind::Rect { "Corners" } else { "Size" }.into());
-        g.set_size_max(if kind == Kind::Text { 72.0 } else if wide { 40.0 } else { 24.0 });
+        g.set_size_label(
+            if kind == Kind::Rect {
+                "Corners"
+            } else {
+                "Size"
+            }
+            .into(),
+        );
+        g.set_size_max(if kind == Kind::Text {
+            72.0
+        } else if wide {
+            40.0
+        } else {
+            24.0
+        });
     }
 
     pub fn pick_color(&mut self, color: Color) {
         self.ui().global::<App>().set_brush(color);
-        self.change_selected(Change::Color([color.red(), color.green(), color.blue()]));
+        self.change_selected(Change::Color([
+            color.red(),
+            color.green(),
+            color.blue(),
+        ]));
     }
 
     pub fn brush_resized(&mut self) {
@@ -147,7 +176,7 @@ impl State {
     fn marks(&mut self) -> Option<Rc<Marks>> {
         let e = &mut self.editor;
         let shown = match &e.drawing.draft {
-            Some(draft) => draft.clone(),
+            Some(Draft(draft)) => draft.clone(),
             None => e.source.as_ref()?.annotation.clone(),
         }?;
         if let Some((of, marks)) = &e.drawing.marks {
@@ -171,10 +200,19 @@ impl State {
     fn select_mark(&mut self, marks: &Marks, i: usize) {
         self.editor.drawing.selected = Some(i);
         self.show_selection(marks.area(i));
-        let Look { kind, rgb, opacity, size } = marks.look(i);
+        let Look {
+            kind,
+            rgb,
+            opacity,
+            size,
+        } = marks.look(i);
         let size = size * self.editor.zoom;
         self.show_size(kind, size > 24.0);
-        self.show_brush(ToolBrush { rgb, opacity: (opacity * 100.0).round(), size });
+        self.show_brush(ToolBrush {
+            rgb,
+            opacity: (opacity * 100.0).round(),
+            size,
+        });
         self.ui().global::<App>().set_brush_used(true);
     }
 
@@ -199,13 +237,19 @@ impl State {
     }
 
     pub fn delete_mark(&mut self) {
-        let Some((marks, i)) = self.marks().zip(self.editor.drawing.selected) else { return };
+        let Some((marks, i)) = self.marks().zip(self.editor.drawing.selected)
+        else {
+            return;
+        };
         self.deselect();
         self.annotate_page(marks.without(i));
     }
 
     fn change_selected(&mut self, change: Change) {
-        let Some((marks, i)) = self.marks().zip(self.editor.drawing.selected) else { return };
+        let Some((marks, i)) = self.marks().zip(self.editor.drawing.selected)
+        else {
+            return;
+        };
         self.replace_mark(&marks, i, &change);
     }
 
@@ -215,7 +259,10 @@ impl State {
             Err(e) => self.message(&e),
         }
         // Changing a mark can move its edges.
-        if let Some(marks) = self.marks().filter(|m| i < m.len() && self.editor.drawing.selected == Some(i)) {
+        if let Some(marks) = self
+            .marks()
+            .filter(|m| i < m.len() && self.editor.drawing.selected == Some(i))
+        {
             self.show_selection(marks.area(i));
         }
     }
@@ -228,7 +275,7 @@ impl State {
     }
 
     /// Show something else than the page's annotation for now.
-    fn show_draft(&mut self, draft: Option<Option<Annotation>>) {
+    fn show_draft(&mut self, draft: Option<Draft>) {
         self.editor.drawing.draft = draft;
         self.request_editor(false);
     }
@@ -264,7 +311,11 @@ impl State {
             Tool::Text => match kind {
                 // A click next to a text only finishes that one.
                 0 if !was_typing => self.editor.drawing.stroke = vec![at],
-                2 if !std::mem::take(&mut self.editor.drawing.stroke).is_empty() => self.type_at(at),
+                2 if !std::mem::take(&mut self.editor.drawing.stroke)
+                    .is_empty() =>
+                {
+                    self.type_at(at);
+                }
                 _ => {}
             },
             _ => self.stroke(tool, kind, at, shift),
@@ -286,22 +337,32 @@ impl State {
             }
             _ if points.is_empty() => return,
             _ if free => {
-                // Leave out the smallest steps: they are the shaking of the hand.
+                // Leave out the smallest steps: they are the shaking of the
+                // hand.
                 let last = points[points.len() - 1];
-                if distance(last, at) * e.zoom >= if kind == 2 { 0.5 } else { 2.0 } {
+                if distance(last, at) * e.zoom
+                    >= if kind == 2 { 0.5 } else { 2.0 }
+                {
                     points.push(at);
                 }
             }
             _ => {
                 points.truncate(1);
-                let at = if shift && tool == Tool::Line { straighten(points[0], at) } else { at };
+                let at = if shift && tool == Tool::Line {
+                    straighten(points[0], at)
+                } else {
+                    at
+                };
                 if distance(points[0], at) * e.zoom >= DRAG {
                     points.push(at);
                 }
             }
         }
         // Show it at once, at screen size.
-        let on_screen: Vec<Point> = points.iter().map(|(x, y)| (x * e.zoom, y * e.zoom)).collect();
+        let on_screen: Vec<Point> = points
+            .iter()
+            .map(|(x, y)| (x * e.zoom, y * e.zoom))
+            .collect();
         let (first, last) = (on_screen[0], on_screen[on_screen.len() - 1]);
         let dot = free && points.len() == 1;
         if tool == Tool::Rectangle || dot {
@@ -319,9 +380,17 @@ impl State {
         if kind == 2 {
             let points = std::mem::take(points);
             let (shape, name) = match tool {
-                _ if free && points.len() == 1 => (Shape::Line(points), "ShapePoint"),
+                _ if free && points.len() == 1 => {
+                    (Shape::Line(points), "ShapePoint")
+                }
                 _ if points.len() < 2 => return self.hide_stroke(),
-                Tool::Rectangle => (Shape::Rect { from: points[0], to: points[1] }, "ShapeRect"),
+                Tool::Rectangle => (
+                    Shape::Rect {
+                        from: points[0],
+                        to: points[1],
+                    },
+                    "ShapeRect",
+                ),
                 _ => (Shape::Line(points), "ShapeLine"),
             };
             self.add(&shape, name);
@@ -331,9 +400,18 @@ impl State {
     fn add(&mut self, shape: &Shape, name: &'static str) {
         let (rgb, opacity, size) = self.brush();
         let e = &self.editor;
-        let brush = Brush { rgb, opacity: opacity / 100.0, size: round(size / e.zoom) };
+        let brush = Brush {
+            rgb,
+            opacity: opacity / 100.0,
+            size: round(size / e.zoom),
+        };
         let Some(source) = &e.source else { return };
-        match annot::add_shape(source.annotation.as_ref(), e.canvas, shape, &brush) {
+        match annot::add_shape(
+            source.annotation.as_ref(),
+            e.canvas,
+            shape,
+            &brush,
+        ) {
             Ok(a) => {
                 self.usage.shape(name);
                 self.annotate_page(Some(a));
@@ -348,20 +426,39 @@ impl State {
     fn pick_mark(&mut self, kind: i32, at: Point) {
         match kind {
             0 => {
-                let Some(marks) = self.marks() else { return self.deselect() };
+                let Some(marks) = self.marks() else {
+                    return self.deselect();
+                };
                 let handle = self.editor.drawing.selected.filter(|i| {
                     let (x, y, w, h) = marks.area(*i);
                     distance(at, (x + w, y + h)) <= self.reach() * 1.5
                 });
-                let Some(mark) = handle.or_else(|| marks.at(at, self.reach())) else { return self.deselect() };
+                let Some(mark) = handle.or_else(|| marks.at(at, self.reach()))
+                else {
+                    return self.deselect();
+                };
                 if handle.is_none() {
                     self.select_mark(&marks, mark);
                 }
-                self.editor.drawing.drag = Some(Drag { marks, mark, from: at, stretch: handle.is_some(), moved: None });
+                self.editor.drawing.drag = Some(Drag {
+                    marks,
+                    mark,
+                    from: at,
+                    stretch: handle.is_some(),
+                    moved: None,
+                });
             }
             1 => self.drag_mark(at),
             _ => {
-                let Some(Drag { marks, mark, moved: Some(change), .. }) = self.editor.drawing.drag.take() else { return };
+                let Some(Drag {
+                    marks,
+                    mark,
+                    moved: Some(change),
+                    ..
+                }) = self.editor.drawing.drag.take()
+                else {
+                    return;
+                };
                 if kind == 2 {
                     self.replace_mark(&marks, mark, &change);
                 } else {
@@ -373,8 +470,11 @@ impl State {
     }
 
     fn drag_mark(&mut self, at: Point) {
-        let (zoom, scale) = (self.editor.zoom, self.ui().window().scale_factor());
-        let Some(d) = &mut self.editor.drawing.drag else { return };
+        let (zoom, scale) =
+            (self.editor.zoom, self.ui().window().scale_factor());
+        let Some(d) = &mut self.editor.drawing.drag else {
+            return;
+        };
         let (dx, dy) = (at.0 - d.from.0, at.1 - d.from.1);
         if d.moved.is_none() && dx.hypot(dy) * zoom < DRAG {
             return;
@@ -399,16 +499,20 @@ impl State {
         };
         if first {
             // Lift the mark off the rest of the drawing.
-            let picture = d.marks.picture(d.mark, (zoom * scale).min(8192.0 / w.max(h)));
+            let picture = d
+                .marks
+                .picture(d.mark, (zoom * scale).min(8192.0 / w.max(h)));
             let rest = d.marks.without(d.mark);
             if let Some(b) = picture {
-                let pixels = SharedPixelBuffer::clone_from_slice(&b.rgba, b.width, b.height);
+                let pixels = SharedPixelBuffer::clone_from_slice(
+                    &b.rgba, b.width, b.height,
+                );
                 let ui = self.ui();
                 let g = ui.global::<App>();
                 g.set_mark_image(Image::from_rgba8_premultiplied(pixels));
                 g.set_mark_lifted(true);
             }
-            self.show_draft(Some(rest));
+            self.show_draft(Some(Draft(rest)));
         }
         self.show_selection(area);
     }
@@ -417,25 +521,29 @@ impl State {
         if kind == 0 {
             self.editor.drawing.stroke = vec![at];
         }
-        let Some(&last) = self.editor.drawing.stroke.last() else { return };
+        let Some(&last) = self.editor.drawing.stroke.last() else {
+            return;
+        };
         if kind == 3 {
             self.editor.drawing.stroke.clear();
             return self.show_draft(None);
         }
         // A fast hand skips over marks, so look at the way in between too.
-        let steps = (distance(last, at) / self.reach()).ceil().max(1.0) as usize;
+        let steps =
+            (distance(last, at) / self.reach()).ceil().max(1.0) as usize;
         for i in 1..=steps {
             let t = i as f32 / steps as f32;
-            let p = (last.0 + (at.0 - last.0) * t, last.1 + (at.1 - last.1) * t);
+            let p =
+                (last.0 + (at.0 - last.0) * t, last.1 + (at.1 - last.1) * t);
             let Some(marks) = self.marks() else { break };
             if let Some(i) = marks.at(p, self.reach()) {
-                self.show_draft(Some(marks.without(i)));
+                self.show_draft(Some(Draft(marks.without(i))));
             }
         }
         self.editor.drawing.stroke = vec![at];
         if kind == 2 {
             self.editor.drawing.stroke.clear();
-            if let Some(new) = self.editor.drawing.draft.take() {
+            if let Some(Draft(new)) = self.editor.drawing.draft.take() {
                 self.annotate_page(new);
             }
         }
@@ -454,16 +562,30 @@ impl State {
         let g = ui.global::<App>();
         let (text, at, old) = match old {
             Some((text, marks, i)) => {
-                let Look { rgb, opacity, size, .. } = marks.look(i);
-                self.show_brush(ToolBrush { rgb, opacity: (opacity * 100.0).round(), size: size * self.editor.zoom });
+                let Look {
+                    rgb, opacity, size, ..
+                } = marks.look(i);
+                self.show_brush(ToolBrush {
+                    rgb,
+                    opacity: (opacity * 100.0).round(),
+                    size: size * self.editor.zoom,
+                });
                 let (x, y, _, h) = marks.area(i);
-                self.show_draft(Some(marks.without(i)));
+                self.show_draft(Some(Draft(marks.without(i))));
                 (text, (x, y + h / 2.0 - size * 0.6), Some((marks, i)))
             }
             // The middle of the letters goes where the mouse is.
-            None => (String::new(), (at.0, at.1 - self.brush().2 * 0.6 / self.editor.zoom), None),
+            None => (
+                String::new(),
+                (at.0, at.1 - self.brush().2 * 0.6 / self.editor.zoom),
+                None,
+            ),
         };
-        self.editor.drawing.typing = Some(Typing { at, old, look: self.brush() });
+        self.editor.drawing.typing = Some(Typing {
+            at,
+            old,
+            look: self.brush(),
+        });
         g.set_typed(text.into());
         g.set_mark_x(at.0);
         g.set_mark_y(at.1);
@@ -475,7 +597,10 @@ impl State {
     }
 
     pub fn end_text(&mut self, keep: bool) {
-        let Some(Typing { at, old, look }) = self.editor.drawing.typing.take() else { return };
+        let Some(Typing { at, old, look }) = self.editor.drawing.typing.take()
+        else {
+            return;
+        };
         let ui = self.ui();
         let g = ui.global::<App>();
         g.set_typing(false);
@@ -485,7 +610,9 @@ impl State {
             _ if !keep => self.show_draft(None),
             None if text.is_empty() => {}
             None => self.add(&Shape::Text { at, text }, "ShapeText"),
-            Some((marks, i)) if text.is_empty() => self.annotate_page(marks.without(i)),
+            Some((marks, i)) if text.is_empty() => {
+                self.annotate_page(marks.without(i));
+            }
             Some((marks, i)) => {
                 let mut changes = vec![];
                 if marks.text(i).is_none_or(|t| t != text) {
