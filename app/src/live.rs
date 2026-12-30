@@ -74,7 +74,7 @@ impl State {
         g.set_countdown(0.0);
         g.set_live(true);
         if !self.windowed {
-            ui.window().set_fullscreen(true);
+            self.enter_fullscreen();
         }
         ui.invoke_focus_keys();
         self.live = Some(Live {
@@ -168,7 +168,7 @@ impl State {
         g.set_live(false);
         g.set_pages(ModelRc::default());
         if !self.windowed {
-            ui.window().set_fullscreen(false);
+            self.leave_fullscreen();
         }
         ui.invoke_focus_tree();
     }

@@ -151,6 +151,25 @@ component Options inherits VerticalLayout {
 
         Label {
             width: 130px;
+            text: "Show music on";
+        }
+
+        ComboBox {
+            width: 350px;
+            model: App.displays;
+            current-index <=> App.live-display;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Label {
+            width: 130px;
             text: "Display orientation";
         }
 

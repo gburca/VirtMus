@@ -60,6 +60,12 @@ The red lines separate pages. What is at the blue marks moves to the edge at the
 When scrolling vertically by less than 100% on a portrait screen, the next page can also replace the current
 one in two steps. A torn edge shows where one page ends and the other starts.
 
+### On another display
+
+*Tools > Options > Show music on* chooses the display to perform on, for example a tablet or a TV that is
+connected to a laptop. The VirtMus window moves there, and comes back afterwards. If the display isn't
+connected, the music is shown on the display VirtMus is on.
+
 ### MIDI pedals and keys
 
 *Tools > Options* can also turn pages with a pedal, key or button of a MIDI instrument. Press *Learn* next to

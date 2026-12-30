@@ -4,6 +4,7 @@
 
 mod audio;
 mod commands;
+mod display;
 mod draw;
 mod files;
 mod layout;
@@ -174,6 +175,7 @@ pub struct State {
     renderer: Arc<Renderer>,
     queue: RenderQueue,
     windowed: bool,
+    displays: display::Displays,
     turn_time: i64,
 
     icons: Icons,
@@ -603,6 +605,17 @@ fn connect(ui: &MainWindow) {
                     g.set_drop_hover(false);
                     with_state(|s| s.file_dropped(path.clone()));
                 }
+                // On another display. Once Slint knows about it, draw the
+                // pages again with the right number of pixels.
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    Timer::single_shot(Duration::ZERO, || {
+                        with_state(|s| {
+                            if s.live.is_some() {
+                                s.live_layout();
+                            }
+                        });
+                    });
+                }
                 _ => {}
             }
         }
@@ -671,6 +684,7 @@ fn run() -> Result<()> {
         renderer,
         queue,
         windowed: args.windowed,
+        displays: display::Displays::default(),
         turn_time: args.turn_time,
         icons: Icons::new(&g),
         trees: Default::default(),

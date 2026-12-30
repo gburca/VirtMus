@@ -1335,6 +1335,7 @@ impl State {
         );
         g.set_check_updates(self.settings.check_updates);
         self.start_midi_options();
+        self.show_displays();
         self.open_options();
     }
 
@@ -1401,6 +1402,7 @@ impl State {
             g.set_scroll_amount(s.settings.scroll_percent);
             s.settings.check_updates = g.get_check_updates();
             s.settings.midi = s.midi.draft.clone();
+            s.settings.live_display = s.chosen_display();
             s.set_upload(
                 Upload::ALL
                     .get(g.get_upload_stats() as usize)

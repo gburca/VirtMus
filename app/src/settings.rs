@@ -1,5 +1,6 @@
 //! Options that are remembered, in a small text file of `name=value` lines.
 
+use crate::display::Target;
 use crate::midi::{self, Device, Signal};
 use crate::usage::Upload;
 use std::path::PathBuf;
@@ -23,6 +24,8 @@ pub struct Settings {
     pub playlist_dir: PathBuf,
     pub song_dir: PathBuf,
     pub svg_editor: PathBuf,
+    /// Where to perform.
+    pub live_display: Target,
     /// Quarter turns clockwise.
     pub rotation: i32,
     /// How much of a page to scroll. 0 shows one page at a time.
@@ -68,6 +71,7 @@ impl Default for Settings {
             playlist_dir: PathBuf::new(),
             song_dir: PathBuf::new(),
             svg_editor: PathBuf::new(),
+            live_display: Target::Same,
             rotation: 0,
             scroll_percent: 100,
             scroll_vertical: false,
@@ -152,6 +156,7 @@ impl Settings {
                 "playlist_dir" => s.playlist_dir = value.into(),
                 "song_dir" => s.song_dir = value.into(),
                 "svg_editor" => s.svg_editor = value.into(),
+                "live_display" => s.live_display = Target::from_setting(value),
                 "rotation" => s.rotation = num.unwrap_or(0).rem_euclid(4),
                 "scroll_percent" => {
                     s.scroll_percent = num.unwrap_or(100).clamp(0, 100);
@@ -223,8 +228,9 @@ impl Settings {
             format!("{red},{green},{blue},{},{}", b.opacity, b.size)
         });
         format!(
-            "playlist_dir={}\nsong_dir={}\nsvg_editor={}\nrotation={}\n\
-             scroll_percent={}\nscroll_vertical={}\nscroll_replace={}\n\
+            "playlist_dir={}\nsong_dir={}\nsvg_editor={}\n\
+             live_display={}\nrotation={}\nscroll_percent={}\n\
+             scroll_vertical={}\nscroll_replace={}\n\
              layout={}\nopen={}\nbrushes={}\nmidi_device={}\n\
              midi_channel={}\nmidi_forward={}\nmidi_back={}\n\
              check_updates={}\nupdate_url={}\nupdate_checked={}\n\
@@ -233,6 +239,7 @@ impl Settings {
             self.playlist_dir.display(),
             self.song_dir.display(),
             self.svg_editor.display(),
+            self.live_display.to_setting(),
             self.rotation,
             self.scroll_percent,
             self.scroll_vertical,
@@ -276,6 +283,7 @@ mod tests {
     fn settings_survive_saving() {
         let s = Settings {
             song_dir: "/a=b/c d".into(),
+            live_display: Target::Named("TV = 2".into()),
             rotation: 3,
             scroll_percent: 0,
             scroll_vertical: true,
