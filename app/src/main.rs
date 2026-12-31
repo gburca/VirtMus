@@ -20,6 +20,7 @@ mod tree;
 mod update;
 mod usage;
 
+use samples::Removal;
 use settings::Settings;
 use slint::winit_030::{
     winit::event::WindowEvent, EventResult, WinitWindowAccessor,
@@ -56,6 +57,10 @@ FILES may be songs, playlists, PDFs or images.
   --turn-time MS     length of the page-turn animation (default 300)
   --engine NAME      hayro (default) or pdfium
   --pdfium-lib FILE  PDFium shared library to use (implies --engine pdfium)
+  --has-samples      only tell if there is sample music that can be removed:
+                     exit with 0 if there is, or else with 1
+  --remove-samples   delete the sample music, but not what was changed or is
+                     in use, and exit
   --bench            turn pages for a few seconds, print frame timing,
                      and exit
 
@@ -134,6 +139,20 @@ impl Arguments {
                 "--bench" => (o.bench, o.live) = (true, true),
                 "-h" | "--help" => {
                     println!("{USAGE}");
+                    std::process::exit(0);
+                }
+                "--has-samples" => {
+                    let found = Removal::find(&Settings::load(), false);
+                    std::process::exit(found.is_empty().into());
+                }
+                "--remove-samples" => {
+                    let mut settings = Settings::load();
+                    let found = Removal::find(&settings, false);
+                    if !found.is_empty() {
+                        let result = found.run(&mut settings);
+                        settings.save()?;
+                        result?;
+                    }
                     std::process::exit(0);
                 }
                 s if s.starts_with("--") => {

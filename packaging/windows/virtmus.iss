@@ -32,3 +32,28 @@ Name: "{autodesktop}\VirtMus"; Filename: "{app}\virtmus.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\virtmus.exe"; Description: "{cm:LaunchProgram,VirtMus}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+{ The program knows which samples can go: not those that were changed, or that
+  other songs and playlists use. If it was installed for everybody, this looks
+  only at the music of whoever removes it. }
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Code: Integer;
+  Virtmus: String;
+begin
+  Virtmus := ExpandConstant('{app}\virtmus.exe');
+  if (Step = usUninstall) and not UninstallSilent
+    and Exec(Virtmus, '--has-samples', '', SW_HIDE, ewWaitUntilTerminated, Code)
+    and (Code = 0)
+    and (MsgBox('Do you also want to delete the sample music?' + #13#10#13#10
+      + 'Your own music is kept, and so are samples that you changed or use in '
+      + 'your own songs and playlists.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)
+  then begin
+    if not Exec(Virtmus, '--remove-samples', '', SW_HIDE, ewWaitUntilTerminated, Code)
+      or (Code <> 0)
+    then
+      MsgBox('Some of the sample music could not be deleted.', mbError, MB_OK);
+  end;
+end;

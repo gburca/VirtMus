@@ -143,6 +143,7 @@ impl State {
             "inkscape" => self.browse("https://inkscape.org/"),
             "help" => self.browse("http://virtmus.com/"),
             "samples" => self.add_samples(),
+            "remove-samples" => self.remove_samples(),
             "update" => self.check_for_update(),
             "about" => {
                 self.show_dialog(

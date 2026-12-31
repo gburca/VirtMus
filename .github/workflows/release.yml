@@ -98,6 +98,13 @@ jobs:
           $setup = Start-Process -Wait -PassThru "./$env:NAME-setup.exe" "/VERYSILENT /CURRENTUSER /DIR=$PWD\installed"
           $help = Start-Process -Wait -PassThru "$PWD\installed\virtmus.exe" "--help"
           if ($setup.ExitCode -or $help.ExitCode) { throw "setup $($setup.ExitCode), program $($help.ExitCode)" }
+      - name: Remove it
+        shell: pwsh
+        run: |
+          Start-Process -Wait "$PWD\installed\unins000.exe" "/VERYSILENT"
+          # A copy of the uninstaller may still be busy.
+          foreach ($i in 1..20) { if (Test-Path installed\virtmus.exe) { Start-Sleep 1 } }
+          if (Test-Path installed\virtmus.exe) { throw "virtmus.exe is still there" }
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}

@@ -1,12 +1,14 @@
 //! Sample music for people who try VirtMus for the first time. It's part of
 //! the program, and copied to where it can be changed.
 
+use crate::settings::Settings;
 use crate::tree::{Node, Parent};
 use crate::State;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use virtmus_core::{
-    library::link,
-    model::{self, Playlist, Song},
+    library::{link, Library},
+    model::{self, FileRef, Playlist, Song},
     workspace::Item,
     Result,
 };
@@ -106,6 +108,197 @@ fn new_folder() -> Option<PathBuf> {
     Some(free_folder(&dir))
 }
 
+/// The files a song or playlist needs, and the rest of it.
+fn split(name: &Path, xml: &str) -> Option<(Vec<FileRef>, String)> {
+    let mut files = vec![];
+    let mut take = |file: &mut FileRef| {
+        files.push(file.clone());
+        // The same on every computer
+        *file = FileRef {
+            path: model::file_name(&file.path).into(),
+            relative: None,
+        };
+    };
+    let rest = if model::is_playlist(name) {
+        let mut list = Playlist::parse(xml, name).ok()?;
+        list.songs.iter_mut().for_each(&mut take);
+        list.to_xml()
+    } else {
+        let mut song = Song::parse(xml, name).ok()?;
+        song.files_mut().for_each(&mut take);
+        song.to_xml()
+    };
+    Some((files, rest))
+}
+
+/// Is this file still as it was copied?
+fn is_unchanged(path: &Path, name: &Path, sample: &[u8]) -> bool {
+    let Ok(data) = std::fs::read(path) else {
+        return false;
+    };
+    if !model::is_song(name) && !model::is_playlist(name) {
+        return data == sample;
+    }
+    let rest = |data| Some(split(name, std::str::from_utf8(data).ok()?)?.1);
+    rest(&data).is_some_and(|r| Some(r) == rest(sample))
+}
+
+/// The samples that can be deleted without losing anything.
+#[derive(Default)]
+pub struct Removal {
+    files: Vec<PathBuf>,
+    /// To delete if they are empty then, the inner ones first.
+    folders: Vec<PathBuf>,
+}
+
+impl Removal {
+    /// Look in the music folders and, unless they are `temporary`, where
+    /// samples are put at first.
+    pub fn find(settings: &Settings, temporary: bool) -> Self {
+        let chosen = [&settings.song_dir, &settings.playlist_dir];
+        let mut places =
+            vec![chosen.map(Clone::clone), chosen.map(|dir| dir.join(FOLDER))];
+        // An empty path would mean the current folder.
+        if chosen.iter().any(|dir| dir.as_os_str().is_empty()) {
+            places.clear();
+        }
+        let first = dirs::document_dir().or_else(dirs::home_dir);
+        if let Some(dir) = first.filter(|_| !temporary) {
+            places.push([dir.join("VirtMus"), dir.join("VirtMus")]);
+        }
+        Self::find_in(&places, &chosen.map(Clone::clone))
+    }
+
+    /// Look in `places`, which are for songs and for playlists. What the music
+    /// in `chosen` uses is kept.
+    fn find_in(places: &[[PathBuf; 2]], chosen: &[PathBuf]) -> Self {
+        let mut unchanged = HashSet::new();
+        let mut kept = vec![];
+        let mut found = Self::default();
+        for [songs, playlists] in places {
+            let mut here = false;
+            for (name, data) in FILES {
+                let name = Path::new(name);
+                let is_playlist = model::is_playlist(name);
+                let path = if is_playlist { playlists } else { songs };
+                let Ok(path) = model::real_path(&path.join(name)) else {
+                    continue;
+                };
+                if is_unchanged(&path, name, data) {
+                    here = true;
+                    unchanged.insert(path);
+                }
+            }
+            if here {
+                let inner = FILES
+                    .iter()
+                    .filter_map(|(name, _)| Path::new(name).parent())
+                    .filter(|dir| !dir.as_os_str().is_empty())
+                    .map(|dir| songs.join(dir));
+                found.folders.extend(inner);
+                found.folders.extend([songs.clone(), playlists.clone()]);
+            }
+        }
+        if unchanged.is_empty() {
+            return found;
+        }
+
+        // What other songs and playlists use has to stay, and what that uses.
+        let library = Library::new(
+            chosen.iter().chain(places.iter().flatten()).cloned(),
+        );
+        for root in &library.roots {
+            let index = Library::scan(root);
+            kept.extend(index.songs.into_iter().chain(index.playlists));
+        }
+        kept.retain(|path| !unchanged.contains(path));
+        while let Some(path) = kept.pop() {
+            let files = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|xml| split(&path, &xml))
+                .map_or(vec![], |(files, _)| files);
+            for file in files {
+                let used = library
+                    .resolve(&file, &path)
+                    .and_then(|p| model::real_path(&p).ok())
+                    .and_then(|p| unchanged.take(&p));
+                kept.extend(
+                    used.filter(|p| {
+                        model::is_song(p) || model::is_playlist(p)
+                    }),
+                );
+            }
+        }
+
+        // The credits stay with the music.
+        for [songs, playlists] in places {
+            let stays = FILES[1..].iter().any(|(name, _)| {
+                [songs, playlists].iter().any(|dir| {
+                    model::real_path(&dir.join(name))
+                        .is_ok_and(|p| !unchanged.contains(&p))
+                })
+            });
+            if stays {
+                if let Ok(credits) = model::real_path(&songs.join(FILES[0].0))
+                {
+                    unchanged.remove(&credits);
+                }
+            }
+        }
+        found.files = unchanged.into_iter().collect();
+        found.files.sort();
+        found
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    /// Delete the files, and the folders that have nothing else.
+    fn delete(&self) -> Result<()> {
+        let mut problems = vec![];
+        for file in &self.files {
+            if let Err(e) = std::fs::remove_file(file) {
+                problems.push(format!("{}: {e}", file.display()));
+            }
+        }
+        for folder in &self.folders {
+            remove_if_empty(folder);
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(problems.join("\n"))
+        }
+    }
+
+    /// Delete the samples, and forget music folders that are gone with them.
+    pub fn run(&self, settings: &mut Settings) -> Result<()> {
+        let result = self.delete();
+        for dir in [&mut settings.song_dir, &mut settings.playlist_dir] {
+            if self.folders.contains(dir) && !dir.exists() {
+                *dir = PathBuf::new();
+            }
+        }
+        result
+    }
+}
+
+/// The Finder's own file doesn't count.
+fn remove_if_empty(folder: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    let names: Vec<_> = entries.flatten().map(|e| e.file_name()).collect();
+    if names.iter().all(|n| n == ".DS_Store") {
+        for name in names {
+            let _ = std::fs::remove_file(folder.join(name));
+        }
+        // This fails if there's something in it after all.
+        let _ = std::fs::remove_dir(folder);
+    }
+}
+
 impl State {
     /// Offer the samples to someone without any music folder.
     pub fn welcome(&mut self) {
@@ -182,6 +375,47 @@ impl State {
         Ok(())
     }
 
+    /// Delete the samples that weren't changed and aren't used.
+    pub fn remove_samples(&mut self) {
+        self.when_saved(
+            "Save all changes before removing the sample music?",
+            |s| {
+                if Removal::find(&s.settings, s.temporary).is_empty() {
+                    return s.message(
+                        "There is no sample music to remove. Samples that you \
+                         changed, or use in your own songs and playlists, are \
+                         kept.",
+                    );
+                }
+                s.ask(
+                    "Remove Sample Music",
+                    "Delete the sample music from your music folder?\n\nYour \
+                     own music is kept, and so are samples that you changed \
+                     or use in your own songs and playlists.",
+                    "question",
+                    &["Delete", "Cancel"],
+                    |s, answer| {
+                        if answer == 0 {
+                            s.delete_samples();
+                        }
+                    },
+                );
+            },
+        );
+    }
+
+    fn delete_samples(&mut self) {
+        let result = Removal::find(&self.settings, self.temporary)
+            .run(&mut self.settings);
+        self.save_settings();
+        self.reload(move |s| match result {
+            Ok(()) => s.status("The sample music was removed"),
+            Err(e) => {
+                s.message(&format!("These files were not deleted:\n\n{e}"));
+            }
+        });
+    }
+
     /// Select a song in a playlist that has it.
     fn select_song_file(&mut self, path: &Path) {
         let Ok(song) = self.ws.open_song(path) else {
@@ -244,6 +478,90 @@ mod tests {
         let (songs, lists) = (dir.join("a/Samples"), dir.join("b/Samples"));
         assert_eq!(copy(&songs, &lists), Ok(FILES.len()));
         check(&Workspace::load(&lists, &songs));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn find(songs: &Path, lists: &Path, chosen: &Path) -> Removal {
+        let place = [songs.to_path_buf(), lists.to_path_buf()];
+        Removal::find_in(&[place], &[chosen.to_path_buf()])
+    }
+
+    #[test]
+    fn removes_unchanged_samples() {
+        let dir = temp("remove");
+        let root = dir.join("VirtMus");
+        copy(&root, &root).unwrap();
+        std::fs::write(root.join("Liszt/.DS_Store"), "").unwrap();
+        let mut settings = Settings::default();
+        settings.song_dir.clone_from(&root);
+        settings.playlist_dir.clone_from(&dir);
+        let removal = find(&root, &root, &root);
+        assert_eq!(removal.files.len(), FILES.len());
+        removal.run(&mut settings).unwrap();
+        assert!(!root.exists());
+        assert_eq!(settings.song_dir, PathBuf::new());
+        assert_eq!(settings.playlist_dir, dir);
+        assert!(find(&root, &root, &root).is_empty());
+
+        // In folders of their own, after the music was moved
+        let (songs, lists) = (dir.join("a/Samples"), dir.join("b/Samples"));
+        copy(&songs, &lists).unwrap();
+        std::fs::rename(dir.join("a"), dir.join("c")).unwrap();
+        let songs = dir.join("c/Samples");
+        find(&songs, &lists, &dir).run(&mut settings).unwrap();
+        assert!(!songs.exists() && !lists.exists());
+        assert!(dir.join("b").exists() && dir.join("c").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn keeps_music_in_use() {
+        let dir = temp("keep");
+        let root = dir.join("VirtMus");
+        copy(&root, &root).unwrap();
+        // A changed song needs its pages and recording.
+        let path = root.join(FIRST);
+        let mut song = Song::load(&path).unwrap();
+        song.notes = Some("mine".into());
+        std::fs::write(&path, song.to_xml()).unwrap();
+        // Someone's playlist elsewhere has a sample, and so its pages.
+        let own = dir.join("own.playlist.xml");
+        let debussy = root.join("Debussy/Clair de Lune.song.xml");
+        let list = Playlist {
+            songs: vec![link(&debussy, &own)],
+            ..Default::default()
+        };
+        std::fs::write(&own, list.to_xml()).unwrap();
+        std::fs::write(root.join("Liszt/mine.pdf"), "mine").unwrap();
+
+        find(&root, &root, &dir).delete().unwrap();
+        let mut left = vec![];
+        let mut dirs = vec![root.clone()];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else {
+                    let name = path.file_name().unwrap();
+                    left.push(name.to_string_lossy().into_owned());
+                }
+            }
+        }
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "Clair de Lune.pdf",
+                "Clair de Lune.song.xml",
+                "Etude Op 10 No 12.m4a",
+                "Etude Op 10 No 12.pdf",
+                "Etude Op 10 No 12.song.xml",
+                "README.txt",
+                "mine.pdf",
+            ]
+        );
+        assert!(!root.join("Brahms").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
