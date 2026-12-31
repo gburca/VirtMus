@@ -1,7 +1,7 @@
 //! Finds library files, and maps paths written on other machines onto this
 //! one.
 
-use crate::model::{is_playlist, is_song, FileRef};
+use crate::model::{is_playlist, is_song, real_path, FileRef};
 use std::path::{Component, Path, PathBuf};
 
 /// The folders chosen in the options.
@@ -21,7 +21,7 @@ impl Library {
         let mut found: Vec<PathBuf> = Vec::new();
         for root in roots {
             // An empty path would mean the current folder.
-            if let Ok(root) = root.canonicalize() {
+            if let Ok(root) = real_path(&root) {
                 if !found.contains(&root) {
                     found.push(root);
                 }
@@ -33,7 +33,7 @@ impl Library {
     /// All songs and playlists in `dir` and the folders below it.
     pub fn scan(dir: &Path) -> Index {
         let mut index = Index::default();
-        let mut dirs: Vec<PathBuf> = dir.canonicalize().into_iter().collect();
+        let mut dirs: Vec<PathBuf> = real_path(dir).into_iter().collect();
         while let Some(dir) = dirs.pop() {
             for entry in std::fs::read_dir(dir).into_iter().flatten().flatten()
             {
@@ -142,7 +142,7 @@ pub fn relative_target(file: &FileRef, referrer: &Path) -> Option<PathBuf> {
 /// have a folder in common.
 pub fn link(target: &Path, referrer: &Path) -> FileRef {
     let real =
-        |p: &Path| Some(p.parent()?.canonicalize().ok()?.join(p.file_name()?));
+        |p: &Path| Some(real_path(p.parent()?).ok()?.join(p.file_name()?));
     let mut file = FileRef::from(target);
     // With links to folders there can be two ways. Take the shorter one that
     // really leads there.

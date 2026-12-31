@@ -268,8 +268,7 @@ impl Workspace {
 
     /// Load a song, or find it if it's open already.
     pub fn open_song(&mut self, path: &Path) -> Result<SongId> {
-        let path = path
-            .canonicalize()
+        let path = model::real_path(path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         if let Some(id) = self.by_path.get(&path) {
             return Ok(*id);
@@ -289,7 +288,7 @@ impl Workspace {
     pub fn new_song(&mut self, mut song: Song) -> Result<SongId> {
         relink(&self.library, &mut song);
         model::write_file(&song.path, song.to_xml().as_bytes())?;
-        song.path = song.path.canonicalize().map_err(|e| e.to_string())?;
+        song.path = model::real_path(&song.path).map_err(|e| e.to_string())?;
         for p in &mut song.pages {
             p.dirty = false;
         }
@@ -362,7 +361,7 @@ impl Workspace {
             }
         }
         model::write_file(path, self.song(id).to_xml().as_bytes())?;
-        let path = path.canonicalize().map_err(|e| e.to_string())?;
+        let path = model::real_path(path).map_err(|e| e.to_string())?;
         if path == old {
             return self.save_song(id);
         }
@@ -396,8 +395,7 @@ impl Workspace {
     // ---- Playlists
 
     pub fn open_list(&mut self, path: &Path) -> Result<ListId> {
-        let path = path
-            .canonicalize()
+        let path = model::real_path(path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         if let Some(l) = self.lists.iter().find(|l| l.file.path == path) {
             return Ok(l.id);
@@ -416,7 +414,7 @@ impl Workspace {
             ..Default::default()
         };
         model::write_file(path, file.to_xml().as_bytes())?;
-        let path = path.canonicalize().map_err(|e| e.to_string())?;
+        let path = model::real_path(path).map_err(|e| e.to_string())?;
         self.lists.retain(|l| l.file.path != path);
         self.open_list(&path)
     }
@@ -625,9 +623,7 @@ fn relink(library: &Library, song: &mut Song) {
     // Saved in a folder that is reached through a link.
     let real = || {
         Some(
-            song.path
-                .parent()?
-                .canonicalize()
+            model::real_path(song.path.parent()?)
                 .ok()?
                 .join(song.path.file_name()?),
         )

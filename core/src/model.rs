@@ -5,6 +5,7 @@ use crate::annot::Annotation;
 use crate::track::Track;
 use crate::Result;
 use roxmltree::{Document, Node};
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -60,14 +61,8 @@ pub struct FileRef {
 
 impl From<&Path> for FileRef {
     fn from(path: &Path) -> Self {
-        let path = path.to_string_lossy();
-        // What canonicalize() puts before `C:\` on Windows means nothing to
-        // other programs.
-        let plain = path
-            .strip_prefix(r"\\?\")
-            .filter(|p| p.as_bytes().get(1) == Some(&b':'));
         Self {
-            path: plain.unwrap_or(&path).to_string(),
+            path: plain(&path.to_string_lossy()).into_owned(),
             relative: None,
         }
     }
@@ -234,11 +229,38 @@ fn read(path: &Path) -> Result<String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Without the `\\?\` that `canonicalize()` puts before paths on Windows. It
+/// is ugly, and means nothing to other programs.
+fn plain(path: &str) -> Cow<'_, str> {
+    let Some(rest) = path.strip_prefix(r"\\?\") else {
+        return path.into();
+    };
+    if let Some(share) = rest.strip_prefix(r"UNC\") {
+        format!(r"\\{share}").into()
+    } else if rest.as_bytes().get(1) == Some(&b':') {
+        rest.into()
+    } else {
+        path.into()
+    }
+}
+
+/// The full path of an existing file or folder, with all links followed.
+///
+/// Use this and not `canonicalize()`, so that paths can be shown, and compared
+/// with each other.
+pub fn real_path(path: &Path) -> std::io::Result<PathBuf> {
+    let path = path.canonicalize()?;
+    Ok(match path.to_str() {
+        Some(path) => plain(path).into_owned().into(),
+        None => path,
+    })
+}
+
 /// Replace a file in one step, so that a crash or full disk can't leave half a
 /// file behind.
 pub fn write_file(path: &Path, data: &[u8]) -> Result<()> {
     // Follow links: replace the file they point to, not the link.
-    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let path = real_path(path).unwrap_or_else(|_| path.to_path_buf());
     let fail = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut tmp = path.clone().into_os_string();
     tmp.push(format!(".{}.tmp", std::process::id()));
@@ -470,5 +492,26 @@ impl Playlist {
         }
         x.push_str("  </SongFiles>\n</PlayList>\n");
         x
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_paths_are_plain() {
+        for (path, expected) in [
+            (r"\\?\C:\Music\a.pdf", r"C:\Music\a.pdf"),
+            (r"\\?\UNC\nas\music\a.pdf", r"\\nas\music\a.pdf"),
+            (r"\\?\Volume{1}\a.pdf", r"\\?\Volume{1}\a.pdf"),
+            (r"C:\Music\a.pdf", r"C:\Music\a.pdf"),
+            ("/music/a.pdf", "/music/a.pdf"),
+        ] {
+            assert_eq!(plain(path), expected);
+        }
+        let real = real_path(&std::env::temp_dir()).unwrap();
+        assert!(real.is_dir());
+        assert!(!real.to_string_lossy().starts_with(r"\\?\"));
     }
 }

@@ -6,7 +6,7 @@ use virtmus_core::{
     engine::Hayro,
     library::Library,
     marks::{Change, Kind, Marks},
-    model::{FileRef, Page, Playlist, Rotation, Song},
+    model::{real_path, FileRef, Page, Playlist, Rotation, Song},
     notation::Parts,
     queue::{Job, JobId, Purpose, RenderQueue},
     render::{Layer, PageSource, Renderer},
@@ -667,7 +667,7 @@ fn write(path: &Path, text: &str) {
 
 /// A library in `Sheet`, with a picture apart from its song.
 fn old_library(tmp: &TempDir, svg: &str) -> PathBuf {
-    let root = tmp.0.canonicalize().unwrap().join("Sheet");
+    let root = real_path(&tmp.0).unwrap().join("Sheet");
     std::fs::create_dir_all(root.join("Scans 1 & 2")).unwrap();
     image(&root.join("Scans 1 & 2"));
     let svg = svg.replace('<', "&lt;");
@@ -716,7 +716,7 @@ fn relative_paths_survive_moving_the_library() {
 
     // A copy uses its own files although the full paths still lead to the
     // original.
-    let copy = tmp.0.canonicalize().unwrap().join("Copy");
+    let copy = real_path(&tmp.0).unwrap().join("Copy");
     for f in ["Songs/a.song.xml", "p.playlist.xml", "Scans 1 & 2/page.png"] {
         std::fs::create_dir_all(copy.join(f).parent().unwrap()).unwrap();
         std::fs::copy(root.join(f), copy.join(f)).unwrap();

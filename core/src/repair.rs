@@ -146,7 +146,7 @@ impl Repair {
         let who = self.name(&referrer);
         if let Some(found) = self.library.resolve(&r, &referrer) {
             let inside = |p: &Path| {
-                let real = p.canonicalize().unwrap_or_default();
+                let real = model::real_path(p).unwrap_or_default();
                 self.library
                     .roots
                     .iter()

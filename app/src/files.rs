@@ -240,7 +240,7 @@ impl State {
         let mut songs: Vec<(PathBuf, Vec<Page>)> = vec![];
         let mut problems = vec![];
         for path in others {
-            let path = path.canonicalize().unwrap_or(path);
+            let path = model::real_path(&path).unwrap_or(path);
             if is_pdf(&path) {
                 match self.renderer.pdf_page_count(&path) {
                     Ok(n) => songs.push((
@@ -331,7 +331,7 @@ impl State {
                 files.splice(0..0, inside);
                 continue;
             }
-            let source = path.canonicalize().unwrap_or(path.clone());
+            let source = model::real_path(&path).unwrap_or(path.clone());
             if !is_pdf(&path) {
                 if image_file(&path) {
                     pages.push(Page::new(&source, 0));
@@ -548,8 +548,8 @@ impl State {
             None,
             move |s, dirs| {
                 let to = dirs[0].clone();
-                let same = pdf.parent().and_then(|p| p.canonicalize().ok())
-                    == to.canonicalize().ok();
+                let same = pdf.parent().and_then(|p| model::real_path(p).ok())
+                    == model::real_path(&to).ok();
                 if same {
                     return s.convert_check(song, pdf, to, entry, false);
                 }
