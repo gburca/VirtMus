@@ -702,7 +702,7 @@ fn relative_paths_survive_moving_the_library() {
     assert_eq!(ws.save_all(), (2, vec![]));
     let song_file = root.join("Songs/a.song.xml");
     let saved = Song::load(&song_file).unwrap().pages[0].source.clone();
-    let picture = root.join("Scans 1 & 2/page.png");
+    let picture = root.join("Scans 1 & 2").join("page.png");
     assert_eq!(
         saved,
         FileRef {
