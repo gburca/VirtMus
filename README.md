@@ -1,8 +1,23 @@
 # VirtMus
 
-VirtMus (virtual music) is a free application that shows sheet music and turns pages without
-taking your hands (or feet) off the instrument. It also keeps a whole sheet music collection
-organised in songs and playlists. See <http://virtmus.com/>.
+**A free music stand for Windows, macOS and Linux.** VirtMus (virtual music) shows your sheet music and
+turns the pages without taking your hands (or feet) off the instrument.
+
+[**Download**](https://github.com/gburca/VirtMus/releases/latest) · [Website and manual](https://virtmus.com/) ·
+[Screenshots](https://virtmus.com/ScreenShots/)
+
+![Three pages of a Chopin étude in VirtMus, with highlights and notes](https://raw.githubusercontent.com/wiki/gburca/VirtMus/img/Live.png)
+
+- **Turn pages your way:** with a USB or Bluetooth pedal, a pedal or key of a MIDI instrument, or the keyboard.
+- **Play along with a recording** that turns the pages at the right time.
+- **Use your own music:** PDFs, scans and photos. They stay on your computer.
+- **Write on the pages:** draw, highlight, and add notes and chords.
+- **Be ready for the concert:** sort your music into songs, playlists and tags.
+- **See more music:** several pages side by side, on a second display or a display on its side.
+
+There are no ads and no account, and it comes with nine piano pieces to try.
+
+![The main window, with playlists, a page and its annotations](https://raw.githubusercontent.com/wiki/gburca/VirtMus/img/Main.png)
 
 ## Install
 
