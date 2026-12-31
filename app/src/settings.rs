@@ -141,11 +141,24 @@ pub fn file() -> Option<PathBuf> {
     Some(dir.join("settings.txt"))
 }
 
+/// What was chosen in the Windows installer.
+fn defaults() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok().filter(|_| cfg!(windows))?;
+    Some(program.with_file_name("defaults.txt"))
+}
+
 impl Settings {
     pub fn load() -> Self {
-        file()
-            .and_then(|f| std::fs::read_to_string(f).ok())
-            .map_or_else(Self::default, |t| Self::parse(&t))
+        let read = |file: Option<PathBuf>| {
+            file.and_then(|f| std::fs::read_to_string(f).ok())
+                .unwrap_or_default()
+        };
+        Self::parse_all(&read(defaults()), &read(file()))
+    }
+
+    /// The user's own settings win.
+    fn parse_all(defaults: &str, own: &str) -> Self {
+        Self::parse(&format!("{defaults}\n{own}"))
     }
 
     fn parse(text: &str) -> Self {
@@ -278,6 +291,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_settings_win() {
+        let installer = "check_updates=false\r\nupload_stats=No\r\n";
+        let s = Settings::parse_all(installer, "");
+        assert!(!s.check_updates);
+        assert_eq!(s.upload, Upload::No);
+        let own = "check_updates=true\nupload_stats=Yes\n";
+        let s = Settings::parse_all(installer, own);
+        assert!(s.check_updates);
+        assert_eq!(s.upload, Upload::Yes);
+        assert_eq!(Settings::parse_all("", ""), Settings::default());
+    }
 
     #[test]
     fn settings_survive_saving() {

@@ -1,0 +1,32 @@
+VirtMus privacy policy
+
+VirtMus has no accounts and no ads. Your music, songs, playlists and annotations stay on your computer.
+
+VirtMus contacts other computers only for these two things. You can turn both off in Tools > Options.
+
+LOOKING FOR NEW VERSIONS
+
+Once a day, when it starts, VirtMus asks GitHub for the number of the latest release. It sends its own version number and nothing about you or your music. Like any website, GitHub sees your IP address. See GitHub's privacy statement (https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+This is on unless you turn it off: clear New versions in the options.
+
+USAGE STATISTICS
+
+These are sent only if you agree. VirtMus asks the second time it starts, and you can change your answer in the options at any time. Never send also deletes what was collected on your computer.
+
+They are sent to ebixio.com, which belongs to the author of VirtMus, and contain:
+
+* the version of VirtMus, and the one before it
+* the operating system, processor, memory and screen sizes
+* the number of playlists and songs, and of pages by file type
+* how often each command and drawing tool was used, and how many pages were turned
+* when VirtMus was started
+* a random number for the installation
+
+They don't contain any names, files or music. The server stores your IP address with them, and also keeps it in its access logs for a limited time.
+
+The statistics and the addresses stored with them are used only to improve VirtMus. They aren't sold or given to others, and are kept without a time limit.
+
+QUESTIONS
+
+Ask in the issues on GitHub (https://github.com/gburca/VirtMus/issues), which are public.

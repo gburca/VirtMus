@@ -55,6 +55,9 @@ Only do this for a copy from <https://github.com/gburca/VirtMus/releases>.
 
 Windows may show "Windows protected your PC". Click *More info*, then *Run anyway*.
 
+[Code signing policy](https://virtmus.com/CodeSigningPolicy/) ·
+[Privacy policy](https://virtmus.com/PrivacyPolicy/)
+
 ## New versions
 
 VirtMus looks for a new version on GitHub once a day and tells you when there is one. You can turn that off

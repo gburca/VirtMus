@@ -190,6 +190,9 @@ was used, and a random number for the installation. There are no names, files or
 
 Runs with `--library` or `--bench` are not counted.
 
+See the [privacy policy](https://virtmus.com/PrivacyPolicy/). The Windows installer shows it too, and
+offers to turn both of these off.
+
 ## Building from source
 
 Install Rust from <https://rustup.rs>.

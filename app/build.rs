@@ -21,6 +21,7 @@ fn main() {
     #[cfg(windows)]
     winresource::WindowsResource::new()
         .set_icon("../packaging/windows/virtmus.ico")
+        .set("ProductName", "VirtMus")
         .set("ProductVersion", &version)
         .set("FileVersion", &version)
         .compile()
