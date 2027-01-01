@@ -1,10 +1,10 @@
 use std::fmt::Write;
 
 fn main() {
-    // 5.0.0-alpha.1 is shown as 5.0-alpha.1.
+    // 5.2.0-alpha.1 is shown as 5.02-alpha.1.
     let env = |name| std::env::var(name).unwrap();
     let mut version = format!(
-        "{}.{}",
+        "{}.{:0>2}",
         env("CARGO_PKG_VERSION_MAJOR"),
         env("CARGO_PKG_VERSION_MINOR")
     );

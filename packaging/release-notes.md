@@ -1,6 +1,6 @@
 VirtMus shows sheet music and turns the pages.
 
-New in version 5.1:
+New in version 5.02:
 
 - **Play along:** a song can have a recording, which turns the pages as it plays. VirtMus notes when you turn
   them the first time.
@@ -11,7 +11,12 @@ New in version 5.1:
   scrolling.
 - **Chords:** texts on a page can have raised and lowered parts, such as G⁷.
 - **Sample music:** nine piano pieces to try VirtMus with, offered on the first start and in
-  *Help > Add Sample Music*.
+  *Help > Add Sample Music*. *Help > Remove Sample Music* and the Windows uninstaller delete them again, except
+  those you changed or use in your own songs and playlists.
+- **Windows installer:** it shows the privacy policy, and can turn off the search for new versions and the usage
+  statistics.
+- **Windows paths** no longer start with `\\?\`.
+- Songs and playlists say which version of VirtMus saved them. It was always 4.30.
 
 VirtMus 5.0 doesn't know about recordings. If you save a song with it, the recording and its page turns are
 lost, so update all your computers.

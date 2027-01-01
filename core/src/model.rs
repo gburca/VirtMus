@@ -1,5 +1,4 @@
-//! The `.song.xml` and `.playlist.xml` formats: reads all versions, writes
-//! 4.30.
+//! The `.song.xml` and `.playlist.xml` formats, of all versions.
 
 use crate::annot::Annotation;
 use crate::track::Track;
@@ -12,8 +11,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const SONG_EXT: &str = ".song.xml";
 pub const PLAYLIST_EXT: &str = ".playlist.xml";
-/// Of the file format, not the program.
-const FORMAT_VERSION: &str = "4.30";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Rotation {
@@ -303,9 +300,12 @@ fn write_header(
     tags: Option<&str>,
     notes: Option<&str>,
 ) -> String {
+    // The version of VirtMus that saved the file. Nothing depends on it.
     let mut x = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<{root} \
-         version=\"{FORMAT_VERSION}\">\n"
+         version=\"{}.{:0>2}\">\n",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR")
     );
     for (tag, value) in [("Name", name), ("Tags", tags), ("Notes", notes)] {
         if let Some(v) = value {

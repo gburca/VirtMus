@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const VERSION: &str = env!("VIRTMUS_VERSION");
 /// Leads to the page of the latest release, whose address ends in its tag,
-/// such as `rel-5.1`.
+/// such as `rel-5.02`.
 const URL: &str = "https://github.com/gburca/VirtMus/releases/latest";
 
 struct Release {
@@ -149,6 +149,9 @@ mod tests {
     fn newer_versions() {
         for (new, old) in [
             ("5.1", "5.0"),
+            ("5.02", "5.0"),
+            ("5.02", "5.1"),
+            ("5.10", "5.02"),
             ("5.10", "5.9"),
             ("6.0", "5.10"),
             ("5.1.1", "5.1"),
@@ -167,11 +170,21 @@ mod tests {
     fn versions_of_pages() {
         let page = "https://github.com/gburca/VirtMus/releases/tag/rel-";
         assert_eq!(version_in(&format!("{page}5.1")).as_deref(), Some("5.1"));
+        let found = version_in(&format!("{page}5.02"));
+        assert_eq!(found.as_deref(), Some("5.02"));
         // No release at all, or something unexpected.
         assert_eq!(
             version_in("https://github.com/gburca/VirtMus/releases"),
             None
         );
         assert_eq!(version_in(&format!("{page}new")), None);
+    }
+
+    #[test]
+    fn files_have_the_version_of_the_program() {
+        let version = VERSION.split('-').next().unwrap();
+        assert!(version.split_once('.').unwrap().1.len() >= 2);
+        let song = virtmus_core::model::Song::default().to_xml();
+        assert!(song.contains(&format!("<song version=\"{version}\">")));
     }
 }
