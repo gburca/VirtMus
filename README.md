@@ -1,5 +1,9 @@
 # VirtMus
 
+[![Latest release](https://img.shields.io/github/v/release/gburca/VirtMus?display_name=release&label=download)](https://github.com/gburca/VirtMus/releases/latest)
+[![Downloads since 2007](https://img.shields.io/sourceforge/dt/virtmus?label=downloads%20since%202007)](https://github.com/gburca/VirtMus/releases/latest)
+[![Packages](https://github.com/gburca/VirtMus/actions/workflows/release.yml/badge.svg)](https://github.com/gburca/VirtMus/actions/workflows/release.yml)
+
 **A free music stand for Windows, macOS and Linux.** VirtMus (virtual music) shows your sheet music and
 turns the pages without taking your hands (or feet) off the instrument.
 
